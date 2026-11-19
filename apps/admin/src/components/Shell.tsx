@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { NAV, ROLE_LABEL } from '../lib/roles'
 import { Icon } from './ui'
@@ -82,6 +82,7 @@ export default function Shell() {
 
   const store = useStoreSettings()
   const hiddenModules = hiddenByModules(store.data)
+  const setupMissing = !!store.data && hasRole('owner', 'manager') && !(store.data.store_name.trim() && store.data.phone.trim() && store.data.address.trim())
   const items = NAV.filter((n) => hasRole(...n.roles) && canPage(n.to) && !hiddenModules.has(n.to))
   const groups = [...new Set(items.map((i) => i.group))]
   const current = items.find((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)))
@@ -163,6 +164,12 @@ export default function Shell() {
         <TopBar />
         <main id="main" tabIndex={-1} className="px-4 py-6 outline-none lg:px-8 lg:py-6">
           <AlertBanner />
+          {setupMissing && pathname !== '/settings' && (
+            <Link to="/settings" role="status"
+              className="mb-4 block rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn">
+              بيانات المتجر ناقصة (الاسم أو التليفون أو العنوان). الفواتير والإيصالات هتطبع من غيرها. <span className="underline">أكملها من الإعدادات ‹</span>
+            </Link>
+          )}
           <div key={pathname} className="mx-auto max-w-6xl">
             <Outlet />
           </div>

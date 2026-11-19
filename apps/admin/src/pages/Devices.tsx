@@ -211,7 +211,9 @@ function Register({ onClose }: { onClose: () => void }) {
       if (!f.variant) throw new Error('اختر الصنف.')
       if (serials.length === 0) throw new Error('أدخل سيريال واحدًا على الأقل.')
       let cost = 0
-      try { cost = toMinor(f.cost || '0') } catch { throw new Error('التكلفة رقم صحيح.') }
+      try { cost = toMinor(f.cost) } catch { throw new Error('اكتب تكلفة الجهاز الواحد (رقم أكبر من صفر).') }
+      // A zero cost would make every sale of these devices look like 100% profit.
+      if (cost <= 0) throw new Error('اكتب تكلفة الجهاز الواحد (رقم أكبر من صفر).')
       const { data, error } = await supabase.rpc('register_devices', {
         p_variant: f.variant, p_serials: serials, p_cost: Number(fromMinor(cost)), p_mode: f.mode, p_note: f.note || null,
       })
@@ -239,7 +241,7 @@ function Register({ onClose }: { onClose: () => void }) {
             <option value="existing">ربط السيريال بوحدات موجودة بالفعل في المخزون</option>
           </select>
         </Field>
-        <Field label="تكلفة الجهاز الواحد"><input className={inputCls} dir="ltr" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></Field>
+        <Field label="تكلفة الجهاز الواحد *" hint="مطلوبة: بدونها يظهر ربح البيع كامل السعر."><input className={inputCls} dir="ltr" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></Field>
         <Field label="السيريال / IMEI (سطر لكل جهاز)" hint={`${serials.length} جهاز. يمكن اللصق من ملف أو الماسح.`}>
           <textarea className={`${inputCls} font-mono`} dir="ltr" rows={6} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />
         </Field>
