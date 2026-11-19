@@ -201,7 +201,7 @@ begin
     from public.variants v join public.products p on p.id = v.product_id
    where v.is_active and p.is_active and (p_category is null or p.category_id = p_category);
   return cid;
-end $;
+end $$;
 
 create or replace function public.save_count_line(p_count uuid, p_variant uuid, p_counted int, p_reason text default null)
 returns void language plpgsql security definer set search_path = public as $$

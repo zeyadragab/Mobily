@@ -98,16 +98,19 @@ export function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  // A close we trigger ourselves (open -> false) must not call onClose: the parent already decided to
+  // hide this modal (e.g. swapping to a nested one) and onClose often clears the parent's state.
+  const programmatic = useRef(false)
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (open && !d.open) d.showModal()
-    if (!open && d.open) d.close()
+    if (!open && d.open) { programmatic.current = true; d.close() }
   }, [open])
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={() => { if (programmatic.current) { programmatic.current = false; return } onClose() }}
       onClick={(e) => e.target === ref.current && onClose()}
       className={`m-auto w-[calc(100%-1.5rem)] overflow-hidden rounded-[28px] p-0 text-fg ${
         wide ? 'max-w-4xl' : 'max-w-lg'

@@ -25,3 +25,6 @@ graphify-out/
 
 # Storefront is a later phase: kept locally, not published yet
 apps/storefront/
+
+# Supabase CLI link state
+supabase/.temp/
