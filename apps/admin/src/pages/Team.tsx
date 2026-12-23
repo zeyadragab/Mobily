@@ -28,7 +28,20 @@ export default function Team() {
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ username: '', password: '', full_name: '', job_title: '', role: 'cashier' })
   const [notice, setNotice] = useState<string | null>(null)
-  const call = async (body: Record<string, unknown>) => {
+  // live checks, same rules as the manage-staff function
+  const uname = form.username
+  const unameError = uname === '' ? null
+    : uname.includes('@') ? 'اسم المستخدم مينفعش فيه @ (استخدم حروف وأرقام بس).'
+    : /[A-Z]/.test(uname) ? 'حروف إنجليزي صغيرة بس (small).'
+    : /\s/.test(uname) ? 'مينفعش مسافات.'
+    : !/^[a-z0-9]/.test(uname) ? 'لازم يبدأ بحرف إنجليزي أو رقم.'
+    : !/^[a-z0-9._-]+$/.test(uname) ? 'مسموح بس: حروف إنجليزي وأرقام و . _ -'
+    : uname.length < 3 ? 'لازم 3 أحرف على الأقل.'
+    : uname.length > 30 ? 'الحد الأقصى 30 حرف.'
+    : null
+  const passError = form.password !== '' && form.password.length < 8 ? 'كلمة المرور 8 أحرف على الأقل.' : null
+  const formInvalid = unameError !== null || passError !== null || uname === '' || form.password === ''
+  const call =async (body: Record<string, unknown>) => {
     const { data, error } = await supabase.functions.invoke('manage-staff', { body })
     // a non-2xx reply carries our Arabic message in its body
     if (error) {
@@ -107,13 +120,13 @@ export default function Team() {
         </div>
       </Card>}
       <Modal open={adding} onClose={() => setAdding(false)} title="إضافة مستخدم"
-        footer={<><Button onClick={() => setAdding(false)}>إلغاء</Button><Button variant="primary" disabled={add.isPending} onClick={() => { setNotice(null); add.mutate() }}>{add.isPending ? '...' : 'إضافة'}</Button></>}>
+        footer={<><Button onClick={() => setAdding(false)}>إلغاء</Button><Button variant="primary" disabled={add.isPending || formInvalid} onClick={() => { setNotice(null); add.mutate() }}>{add.isPending ? '...' : 'إضافة'}</Button></>}>
         <div className="space-y-3">
           <ErrorText error={add.error} />
           <Field label="الاسم"><input className={inputCls} dir="auto" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
           <Field label="الوظيفة (اختياري)"><input className={inputCls} dir="auto" value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} /></Field>
-          <Field label="اسم المستخدم" hint="إنجليزي صغير وأرقام فقط، 3 أحرف على الأقل. بيستخدمه للدخول."><input className={inputCls} dir="ltr" autoCapitalize="none" autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
-          <Field label="كلمة المرور" hint="8 أحرف على الأقل."><input className={inputCls} dir="ltr" type="text" autoComplete="off" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+          <Field label="اسم المستخدم" hint={unameError ?? 'إنجليزي صغير وأرقام فقط، 3 أحرف على الأقل. بيستخدمه للدخول.'}><input className={`${inputCls} ${unameError ? '!border-red-500' : ''}`} aria-invalid={unameError !== null} dir="ltr" autoCapitalize="none" autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
+          <Field label="كلمة المرور" hint={passError ?? '8 أحرف على الأقل.'}><input className={`${inputCls} ${passError ? '!border-red-500' : ''}`} aria-invalid={passError !== null} dir="ltr" type="text" autoComplete="off" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
           <Field label="الدور"><select className={inputCls} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
             {(['manager', 'cashier', 'warehouse', 'accountant', 'technician', 'web_admin'] as AppRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </select></Field>
