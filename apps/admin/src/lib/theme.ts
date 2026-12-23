@@ -9,7 +9,6 @@ export const ACCENTS = [
 ] as const
 
 export const WALLS = [
-  { key: 'ribbon', label: 'شرائط', css: 'linear-gradient(135deg,#1f3bb8,#d02d7a 60%,#ff9a3d)' },
   { key: 'tide', label: 'موج', css: 'linear-gradient(135deg,#1d55dc,#0ba9bd 55%,#4c33d8)' },
   { key: 'ember', label: 'جمر', css: 'linear-gradient(135deg,#c4501a,#b8304e 55%,#c98a12)' },
   { key: 'grove', label: 'غابة', css: 'linear-gradient(135deg,#1c8f55,#138a86 55%,#5e9e1f)' },
@@ -27,7 +26,7 @@ const read = (k: string) => { try { return localStorage.getItem(k) } catch { ret
 export function useTheme() {
   const [dark, setDark] = useState(() => document.documentElement.getAttribute('data-theme') === 'dark')
   const [accent, setAccentState] = useState(() => read('accent') ?? ACCENTS[0].color)
-  const [wall, setWallState] = useState<string>(() => document.documentElement.getAttribute('data-wall') ?? 'ribbon')
+  const [wall, setWallState] = useState<string>(() => document.documentElement.getAttribute('data-wall') ?? 'aurora')
   const [solid, setSolid] = useState(() => document.documentElement.classList.contains('is-solid'))
 
   const toggle = useCallback(() => {

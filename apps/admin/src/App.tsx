@@ -7,7 +7,6 @@ import { State } from './components/State'
 import Login from './pages/Login'
 import ResetPassword from './pages/ResetPassword'
 import { NAV } from './lib/roles'
-import Wallpaper from './components/Wallpaper'
 import { usePointerFx } from './lib/fx'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -87,7 +86,6 @@ export default function App() {
   usePointerFx()
   return (
     <>
-      <Wallpaper />
       <AppRoutes />
     </>
   )

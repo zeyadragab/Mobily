@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Liquid glass theme: a vivid ribbon wallpaper sits behind translucent, blurred panels with a lit edge.
+/* Liquid glass theme: a colour-field wallpaper sits behind translucent, blurred panels with a lit edge.
    Existing token names (--surface, --text, --border ...) are kept so every page inherits the look.
    Light is the default; dark only when data-theme="dark". "Solid" (class is-solid on <html>) removes blur. */
 :root {
@@ -70,11 +70,9 @@
 /* Solid: no frost, no wallpaper cost. Also the fallback when the OS asks for reduced transparency. */
 :root.is-solid { --glass: var(--bg); --glass-thick: var(--bg); --surface: var(--fill); }
 :root.is-solid .glass, :root.is-solid dialog, :root.is-solid .glass--chrome { -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root.is-solid .wall { display: none; }
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass: var(--bg); --glass-thick: var(--bg); --surface: var(--fill); }
   .glass, dialog { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  .wall { display: none; }
 }
 
 @theme inline {
@@ -123,24 +121,14 @@ body {
   background-attachment: fixed;
 }
 :focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: 2px; }
+/* <main> is focused by script on route change (fx.ts) so keyboard users land on the content; it is not a control, so no ring. */
+main:focus-visible { outline: none; }
 ::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); }
 ::placeholder { color: color-mix(in srgb, var(--text) 45%, transparent); }
 
 /* Thin overlay-style scrollbars */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
 
-/* ---------- Wallpaper (drawn in Wallpaper.tsx) ---------- */
-.wall { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
-.wall svg { display: block; }
-.veil { opacity: 0; }
-:root:not([data-theme="dark"]) .veil { opacity: 0.5; }
-.par { transition: transform 0.6s cubic-bezier(0.22, 0.8, 0.24, 1); will-change: transform; }
-.par-a { transform: translate(calc(var(--mx, 0) * -10px), calc(var(--my, 0) * -8px)); }
-.par-b { transform: translate(calc(var(--mx, 0) * 16px), calc(var(--my, 0) * 10px)); }
-.par-c { transform: translate(calc(var(--mx, 0) * 26px), calc(var(--my, 0) * 14px)); }
-.par-d { transform: translate(calc(var(--mx, 0) * 40px), calc(var(--my, 0) * 24px)); }
-.bubble { animation: bob 9s ease-in-out infinite; }
-.drift { animation: sway 14s ease-in-out infinite; }
 .d2 { animation-duration: 18s; animation-delay: -4s; }
 .d3 { animation-duration: 16s; animation-delay: -2s; }
 .d4 { animation-duration: 20s; animation-delay: -7s; }
@@ -283,18 +271,12 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(6px) saturate
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
-  .bubble, .drift { animation: none !important; }
-  .par { transition: none; }
 }
 
 /* ---------- Wallpapers (data-wall on <html>). Ribbon is the drawn SVG scene; the others are colour fields. ---------- */
-.wall { display: none; }
-:root[data-wall="ribbon"] .wall { display: block; }
-:root[data-wall="ribbon"] { --wall: #dfe4ff; }
-:root[data-theme="dark"][data-wall="ribbon"] { --wall: #120d3a; }
 
-/* Neutral dark glass for every wall except ribbon (ribbon keeps its violet tint) */
-:root[data-theme="dark"]:not([data-wall="ribbon"]) { --glass: rgb(30 30 40 / 0.46); --glass-thick: rgb(28 28 34 / 0.9); --sheen: rgb(255 255 255 / 0.07); --glint: rgb(255 255 255 / 0.12); }
+/* Neutral dark glass */
+:root[data-theme="dark"] { --glass: rgb(30 30 40 / 0.46); --glass-thick: rgb(28 28 34 / 0.9); --sheen: rgb(255 255 255 / 0.07); --glint: rgb(255 255 255 / 0.12); }
 
 :root[data-theme="dark"][data-wall="tide"] { --bg: #04112a; --wall: radial-gradient(60% 50% at 15% 8%, rgb(29 85 220 / 0.55), transparent 70%), radial-gradient(50% 45% at 90% 20%, rgb(11 169 189 / 0.4), transparent 70%), radial-gradient(60% 60% at 70% 95%, rgb(76 51 216 / 0.45), transparent 70%), #04112a; }
 :root[data-theme="light"][data-wall="tide"], :root:not([data-theme="dark"])[data-wall="tide"] { --bg: #cfe6ff; --wall: radial-gradient(60% 50% at 15% 8%, rgb(90 169 255 / 0.7), transparent 70%), radial-gradient(50% 45% at 90% 20%, rgb(63 214 224 / 0.55), transparent 70%), radial-gradient(60% 60% at 70% 95%, rgb(122 98 255 / 0.5), transparent 70%), #cfe6ff; }

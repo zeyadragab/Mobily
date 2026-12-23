@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthProvider'
 import { State } from '../components/State'
-import { Button, Card, Chip, ErrorText, PageHeader } from '../components/ui'
+import { Button, Card, Chip, ErrorText, Field, Modal, PageHeader, inputCls } from '../components/ui'
+import { displayLogin } from '../lib/staff'
 import { usePagePermissions, useTeam } from '../lib/people'
 import { NAV, ROLE_LABEL, type AppRole } from '../lib/roles'
 import { supabase } from '../lib/supabase'
@@ -10,7 +11,7 @@ import { supabase } from '../lib/supabase'
 /** Staff list and, for the owner, which pages each person may open. Roles decide what the database allows; a switched-off page hides the page and its data on top of that. */
 export default function Team() {
   const qc = useQueryClient()
-  const { hasRole } = useAuth()
+  const { hasRole, session } = useAuth()
   const owner = hasRole('owner')
   const team = useTeam()
   const perms = usePagePermissions()
@@ -24,6 +25,36 @@ export default function Team() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['page-permissions'] }),
   })
 
+  const [adding, setAdding] = useState(false)
+  const [form, setForm] = useState({ username: '', password: '', full_name: '', job_title: '', role: 'cashier' })
+  const [notice, setNotice] = useState<string | null>(null)
+  const call = async (body: Record<string, unknown>) => {
+    const { data, error } = await supabase.functions.invoke('manage-staff', { body })
+    // a non-2xx reply carries our Arabic message in its body
+    if (error) {
+      const res = (error as { context?: Response }).context
+      const msg = res ? ((await res.json().catch(() => null)) as { error?: string } | null)?.error : null
+      throw new Error(msg || 'خدمة إدارة المستخدمين مش شغالة (الدالة manage-staff لم تُنشر على Supabase).')
+    }
+    return data as { ok: boolean; mode?: string }
+  }
+  const add = useMutation({
+    mutationFn: () => call({ action: 'create', ...form }),
+    onSuccess: () => {
+      setAdding(false); setForm({ username: '', password: '', full_name: '', job_title: '', role: 'cashier' })
+      setNotice('تم إضافة المستخدم. اديله اسم المستخدم وكلمة المرور.')
+      void qc.invalidateQueries({ queryKey: ['team'] })
+    },
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => call({ action: 'remove', user_id: id }),
+    onSuccess: (r) => {
+      setPicked(null)
+      setNotice(r.mode === 'deactivated' ? 'عليه سجل عمليات فاتقفل حسابه (موقوف) بدل الحذف.' : 'تم حذف المستخدم.')
+      void qc.invalidateQueries({ queryKey: ['team'] })
+    },
+  })
+
   const rows = team.data ?? []
   const member = rows.find((t) => t.id === picked) ?? null
   const denied = (user: string) => new Set((perms.data ?? []).filter((p) => p.user_id === user && !p.allowed).map((p) => p.page))
@@ -33,7 +64,10 @@ export default function Team() {
   return (
     <div>
       <PageHeader title="إدارة الفريق" subtitle="مين شغال معانا وأدواره. المالك يقدر يقفل صفحات معينة على أي شخص (غير المالك)." />
+      {owner && <div className="mb-3 flex justify-end"><Button variant="primary" onClick={() => { add.reset(); setAdding(true) }}>إضافة مستخدم</Button></div>}
+      {notice && <p role="status" className="mb-3 rounded-[12px] border border-line px-3 py-2 text-sm">{notice}</p>}
       <ErrorText error={toggle.error} />
+      <ErrorText error={remove.error} />
       {team.isLoading && <State kind="loading" />}
       {team.isError && <State kind="error" text="تعذّر تحميل الفريق." action={<Button onClick={() => void team.refetch()}>حاول تاني</Button>} />}
       {team.isSuccess && rows.length === 0 && <State kind="empty" title="لا يوجد مستخدمون" />}
@@ -44,11 +78,14 @@ export default function Team() {
         <tbody>{rows.map((t) => {
           const d = denied(t.id).size
           return <tr key={t.id} className="border-b border-line last:border-0">
-            <td className="p-3"><p dir="auto" className="font-medium">{t.full_name || t.email || 'بدون اسم'}{!t.is_active && <span className="ms-2"><Chip>موقوف</Chip></span>}</p>{t.email && <bdi className="text-xs text-muted">{t.email}</bdi>}</td>
+            <td className="p-3"><p dir="auto" className="font-medium">{t.full_name || t.email || 'بدون اسم'}{!t.is_active && <span className="ms-2"><Chip>موقوف</Chip></span>}</p>{t.email && <bdi className="text-xs text-muted">{displayLogin(t.email)}</bdi>}</td>
             <td className="p-3" dir="auto">{t.job_title ?? '—'}</td>
             <td className="p-3"><div className="flex flex-wrap gap-1">{t.roles.length ? t.roles.map((r) => <Chip key={r} tone={r === 'owner' ? 'info' : 'neutral'}>{ROLE_LABEL[r as AppRole] ?? r}</Chip>) : <Chip tone="warn">بدون دور</Chip>}</div></td>
             <td className="p-3">{d ? <Chip tone="warn">{d}</Chip> : '—'}</td>
-            <td className="p-3">{owner && !isOwnerRow(t.roles) && <Button small onClick={() => setPicked(picked === t.id ? null : t.id)}>الصفحات</Button>}</td>
+            <td className="p-3">{owner && t.id !== session?.user.id && <div className="flex gap-2">
+              {!isOwnerRow(t.roles) && <Button small onClick={() => setPicked(picked === t.id ? null : t.id)}>الصفحات</Button>}
+              <Button small variant="danger" disabled={remove.isPending} onClick={() => { setNotice(null); if (confirm(`حذف ${t.full_name || displayLogin(t.email) || 'المستخدم'}؟ مش هيقدر يدخل تاني.${isOwnerRow(t.roles) ? ' (ده حساب مالك)' : ''}`)) remove.mutate(t.id) }}>حذف</Button>
+            </div>}</td>
           </tr>
         })}</tbody>
       </table></Card>}
@@ -69,6 +106,19 @@ export default function Team() {
           })}
         </div>
       </Card>}
+      <Modal open={adding} onClose={() => setAdding(false)} title="إضافة مستخدم"
+        footer={<><Button onClick={() => setAdding(false)}>إلغاء</Button><Button variant="primary" disabled={add.isPending} onClick={() => { setNotice(null); add.mutate() }}>{add.isPending ? '...' : 'إضافة'}</Button></>}>
+        <div className="space-y-3">
+          <ErrorText error={add.error} />
+          <Field label="الاسم"><input className={inputCls} dir="auto" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
+          <Field label="الوظيفة (اختياري)"><input className={inputCls} dir="auto" value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} /></Field>
+          <Field label="اسم المستخدم" hint="إنجليزي صغير وأرقام فقط، 3 أحرف على الأقل. بيستخدمه للدخول."><input className={inputCls} dir="ltr" autoCapitalize="none" autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
+          <Field label="كلمة المرور" hint="8 أحرف على الأقل."><input className={inputCls} dir="ltr" type="text" autoComplete="off" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+          <Field label="الدور"><select className={inputCls} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            {(['manager', 'cashier', 'warehouse', 'accountant', 'technician', 'web_admin'] as AppRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          </select></Field>
+        </div>
+      </Modal>
       {!owner && <p className="text-xs text-muted">تعديل صفحات الأشخاص للمالك فقط.</p>}
     </div>
   )
