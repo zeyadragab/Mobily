@@ -10,7 +10,9 @@ import {
 } from '../lib/repairs'
 import { printRepairReceipt } from '../lib/receipts'
 import CustomerContact from './CustomerContact'
+import PartPurchaseForm, { PartPurchaseSummary } from './PartPurchaseForm'
 import RepairMoney from './RepairMoney'
+import RepairNextStep, { RepairGuidePopup } from './RepairNextStep'
 import RepairQuoteForm from './RepairQuoteForm'
 import { State } from './State'
 import { Button, Chip, ErrorText, Field, inputCls, Modal } from './ui'
@@ -25,7 +27,7 @@ export default function RepairOrderDialog({ id, branches, onClose }: {
     queryKey: ['repair', id],
     queryFn: async () => {
       const { data, error } = await supabase.from('repair_orders')
-        .select('id,order_number,branch_id,device_id,customer_name,customer_phone,device_model,serial,imei1,imei2,missing_identifier_reason,complaint,intake_condition,accessories,diagnosis,technician,custody_location,status,due_at,received_at,delivered_at,revision,labor_cost,parts_cost,quote_total,quoted_at,customer_informed_at,customer_decision,warranty_days,warranty_until,customer_id,brand,expected_price,credit_amount')
+        .select('id,order_number,needs_parts,branch_id,device_id,customer_name,customer_phone,device_model,serial,imei1,imei2,missing_identifier_reason,complaint,intake_condition,accessories,diagnosis,technician,custody_location,status,due_at,received_at,delivered_at,revision,labor_cost,parts_cost,quote_total,quoted_at,customer_informed_at,customer_decision,warranty_days,warranty_until,customer_id,brand,expected_price,credit_amount')
         .eq('id', id).single()
       if (error) throw error
       return data as RepairDetail
@@ -44,7 +46,7 @@ export default function RepairOrderDialog({ id, branches, onClose }: {
     queryKey: ['repair-order-requests', id],
     queryFn: async () => {
       const { data, error } = await supabase.from('repair_part_requests')
-        .select('id,order_id,branch_id,part_id,qty,status,requested_at,decision_note,repair_parts(name),repair_orders(order_number,device_model)')
+        .select('id,order_id,branch_id,part_id,qty,status,requested_at,decision_note,vendor_name,unit_cost,is_paid,repair_parts(name),repair_orders(order_number,device_model)')
         .eq('order_id', id).order('requested_at', { ascending: false })
       if (error) throw error
       return data as unknown as RepairPartRequest[]
@@ -86,6 +88,12 @@ export default function RepairOrderDialog({ id, branches, onClose }: {
       {details.isLoading && <State kind="loading" />}
       {details.isError && <State kind="error" text="تعذّر تحميل أمر الصيانة." action={<Button onClick={() => void details.refetch()}>حاول تاني</Button>} />}
       {order && <div className="space-y-5">
+        <RepairGuidePopup key={`${order.id}-${order.status}`} order={order} requests={requests.data ?? []} onChanged={refresh}
+          canWork={!!branch?.can_update && hasRole('technician', 'owner', 'manager')}
+          onStart={branch?.can_update && hasRole('technician', 'owner', 'manager') ? () => startDiagnosis.mutate(order) : undefined} />
+        <RepairNextStep order={order} requests={requests.data ?? []} onChanged={refresh}
+          canWork={!!branch?.can_update && hasRole('technician', 'owner', 'manager')}
+          onStart={branch?.can_update && hasRole('technician', 'owner', 'manager') ? () => startDiagnosis.mutate(order) : undefined} />
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-lg font-semibold" dir="auto">{order.device_model}</h3>
           <Chip tone={order.status === 'ready' || order.status === 'delivered' ? 'ok' : 'info'}>{REPAIR_STATUS[order.status]}</Chip>
@@ -123,29 +131,34 @@ export default function RepairOrderDialog({ id, branches, onClose }: {
           <p className="flex justify-between"><span>مصنعية</span><span>{formatEGP(toMinor(order.labor_cost))}</span></p>
           <p className="flex justify-between border-t border-line pt-1 font-bold"><span>الإجمالي</span><span>{formatEGP(toMinor(order.quote_total))}</span></p>
         </section>}
-        {requests.data && requests.data.length > 0 && <section className="space-y-1 rounded-xl border border-line p-3 text-sm">
+        {requests.data && requests.data.length > 0 && <section id="step-parts" className="space-y-1 rounded-xl border border-line p-3 text-sm">
           <h3 className="font-semibold">طلبات القطع للمدير</h3>
-          {requests.data.map((request) => <p key={request.id} className="flex flex-wrap items-center gap-2">
+          {requests.data.map((request) => <div key={request.id} className="flex flex-wrap items-center gap-2">
             <span dir="auto">{request.repair_parts?.name} × {request.qty}</span>
             <Chip tone={request.status === 'received' ? 'ok' : request.status === 'rejected' ? 'danger' : 'warn'}>{PART_REQUEST_STATUS[request.status]}</Chip>
             {request.decision_note && <span className="text-muted" dir="auto">{request.decision_note}</span>}
-          </p>)}
+            <PartPurchaseSummary request={request} />
+            {request.status === 'pending' && hasRole('technician', 'owner', 'manager') && <span className="basis-full"><PartPurchaseForm request={request} /></span>}
+          </div>)}
         </section>}
         {branch?.can_update && order.status === 'received' && hasRole('technician', 'owner', 'manager') &&
-          <div className="space-y-2"><ErrorText error={startDiagnosis.error} />
+          <div id="step-start" className="space-y-2"><ErrorText error={startDiagnosis.error} />
             <Button variant="primary" disabled={startDiagnosis.isPending} onClick={() => startDiagnosis.mutate(order)}>
               {startDiagnosis.isPending ? 'جارٍ الحفظ…' : 'استلمت الجهاز وبدأت الفحص'}</Button></div>}
         {branch?.can_update && (order.status === 'diagnosing' || order.status === 'awaiting_approval') && hasRole('technician', 'owner', 'manager') &&
-          <RepairQuoteForm key={`quote-${id}-${order.revision}`} order={order} current={lines.data ?? []}
+          <div id="step-quote"><RepairQuoteForm key={`quote-${id}-${order.revision}`} order={order} current={lines.data ?? []}
             onSaved={async (opened) => {
               setNotice(opened > 0 ? `اتفتح ${opened} طلب قطع للمدير لأن المخزن مش مغطي المطلوب.` : '')
               await refresh()
-            }} />}
+            }} /></div>}
         {branch?.can_update && order.status === 'awaiting_approval' && !!order.quoted_at && hasRole('cashier', 'owner', 'manager') &&
-          <CustomerContact key={`contact-${id}-${order.revision}`} order={order} lines={lines.data ?? []} onSaved={refresh} />}
-        <RepairMoney key={`money-${id}-${order.revision}`} order={order} onChanged={refresh} />
-        {branch?.can_update && order.status !== 'delivered' && <RepairUpdate key={`${id}-${order.revision}`} order={order}
-          onSaved={refresh} />}
+          <div id="step-contact"><CustomerContact key={`contact-${id}-${order.revision}`} order={order} lines={lines.data ?? []} onSaved={refresh} /></div>}
+        <div id="step-money"><RepairMoney key={`money-${id}-${order.revision}`} order={order} onChanged={refresh} /></div>
+        {branch?.can_update && order.status !== 'delivered' && <details id="step-update" open={['repairing', 'testing'].includes(order.status)}
+          className="rounded-xl border border-line">
+          <summary className="cursor-pointer p-3 font-semibold">تحديث حالة الأمر يدويًا</summary>
+          <div className="p-3 pt-0"><RepairUpdate key={`${id}-${order.revision}`} order={order} onSaved={refresh} /></div>
+        </details>}
         <section className="border-t border-line pt-4">
           <h3 className="mb-3 font-semibold">سجل الحالة والعهدة</h3>
           {events.isLoading && <p role="status" className="text-sm text-muted">جارٍ تحميل السجل…</p>}

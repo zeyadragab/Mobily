@@ -43,7 +43,7 @@ export type RepairDetail = RepairOrder & {
   device_id: string | null; serial: string | null; imei1: string | null; imei2: string | null
   missing_identifier_reason: string | null; complaint: string; intake_condition: string
   accessories: string | null; diagnosis: string | null; custody_location: string; revision: number
-  warranty_days: number | null; warranty_until: string | null
+  warranty_days: number | null; warranty_until: string | null; needs_parts: boolean | null
   customer_id: string | null; brand: string | null; expected_price: number | string | null; credit_amount: number | string
 }
 export type RepairBrand = { id: string; name: string; name_ar: string | null; is_active: boolean; sort: number }
@@ -61,6 +61,7 @@ export type PartRequestStatus = keyof typeof PART_REQUEST_STATUS
 export type RepairPartRequest = {
   id: string; order_id: string; branch_id: string; part_id: string; qty: number; status: PartRequestStatus
   requested_at: string; decision_note: string | null
+  vendor_name: string | null; unit_cost: number | string | null; is_paid: boolean
   repair_parts: { name: string } | null
   repair_orders: { order_number: number; device_model: string } | null
 }
@@ -103,7 +104,7 @@ export type RepairTemplate = {
 }
 export type WarrantyRow = {
   order_number: number; device_model: string; customer_name: string; delivered_at: string
-  warranty_days: number | null; warranty_until: string | null; is_valid: boolean; days_left: number
+  warranty_days: number | null; warranty_until: string | null; needs_parts: boolean | null; is_valid: boolean; days_left: number
 }
 export const WARRANTY_CHOICES = [0, 30, 90, 180, 365]
 
@@ -146,4 +147,34 @@ export function useRepairBrands() {
       return data as RepairBrand[]
     },
   })
+}
+
+/** Store setting (owner): skip the separate "testing" step, so a finished repair goes straight to ready. */
+export function useRepairSkipTesting() {
+  return useQuery({
+    queryKey: ['repair-skip-testing'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('app_settings').select('value').eq('key', 'repair_skip_testing').maybeSingle()
+      if (error) throw error
+      return Number(data?.value ?? 0) === 1
+    },
+  })
+}
+
+/** One status step with a default note, so the bench needs no form. Returns nothing; callers refresh. */
+export async function changeRepairStatus(order: RepairDetail, status: RepairStatus, note: string) {
+  const { error } = await supabase.rpc('update_repair', {
+    p_id: order.id, p_revision: order.revision,
+    p_update: { status, note, custody_location: order.custody_location, technician: order.technician ?? '', diagnosis: order.diagnosis ?? '' },
+  })
+  if (error) throw error
+}
+
+/** Repair finished: testing next, or straight to ready when the store skips testing. */
+export async function finishRepair(order: RepairDetail, skipTesting: boolean) {
+  await changeRepairStatus(order, 'testing', 'تم الإصلاح')
+  if (!skipTesting) return
+  const { data, error } = await supabase.from('repair_orders').select('revision').eq('id', order.id).single()
+  if (error) throw error
+  await changeRepairStatus({ ...order, revision: (data as { revision: number }).revision }, 'ready', 'جاهز للتسليم (من غير اختبار منفصل)')
 }

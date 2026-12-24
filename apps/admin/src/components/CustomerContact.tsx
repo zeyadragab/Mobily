@@ -14,7 +14,8 @@ export default function CustomerContact({ order, lines, onSaved }: {
   const decide = useMutation({
     mutationFn: async (decision: 'informed' | 'approved' | 'declined') => {
       const { error } = await supabase.rpc('record_customer_decision', {
-        p_id: order.id, p_revision: order.revision, p_decision: decision, p_note: note,
+        p_id: order.id, p_revision: order.revision, p_decision: decision,
+        p_note: note.trim() || (decision === 'approved' ? 'العميل وافق' : 'تم إبلاغ العميل'),
       })
       if (error) throw error
     },
@@ -42,14 +43,14 @@ export default function CustomerContact({ order, lines, onSaved }: {
         <a className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-bg" target="_blank" rel="noreferrer"
           href={`https://wa.me/${whatsappDigits(order.customer_phone)}?text=${encodeURIComponent(message)}`}>واتساب بالرسالة جاهزة</a>
       </div>
-      <Field label="ملاحظة (ماذا قال العميل / وسيلة التواصل)">
+      <Field label="ملاحظة (اختيارية، ومطلوبة لو العميل رفض)">
         <textarea className={inputCls} rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>
       <ErrorText error={decide.error} />
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" disabled={decide.isPending || !note.trim()} onClick={() => decide.mutate('informed')}>اتبلّغ وبيفكر</Button>
+        <Button type="button" disabled={decide.isPending} onClick={() => decide.mutate('informed')}>اتبلّغ وبيفكر</Button>
         <Button type="button" variant="danger" disabled={decide.isPending || !note.trim()} onClick={() => decide.mutate('declined')}>العميل رفض</Button>
-        <Button type="button" variant="primary" disabled={decide.isPending || !note.trim()} onClick={() => decide.mutate('approved')}>العميل وافق</Button>
+        <Button type="button" variant="primary" disabled={decide.isPending} onClick={() => decide.mutate('approved')}>العميل وافق</Button>
       </div>
     </section>
   )

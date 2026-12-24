@@ -4,9 +4,10 @@ import { useAuth } from '../auth/AuthProvider'
 import RepairOrderDialog from '../components/RepairOrderDialog'
 import { State } from '../components/State'
 import { Button, Card, Chip, ErrorText, Field, inputCls, PageHeader } from '../components/ui'
+import PartPurchaseForm, { PartPurchaseSummary } from '../components/PartPurchaseForm'
 import { formatEGP, fromMinor, toMinor } from '../lib/money'
 import {
-  PART_REQUEST_STATUS, repairNumber, REPAIR_LIST_COLUMNS, REPAIR_STATUS,
+  useRepairSkipTesting,   PART_REQUEST_STATUS, repairNumber, REPAIR_LIST_COLUMNS, REPAIR_STATUS,
   type RepairBranch, type RepairOrder, type RepairPart, type RepairPartLevel, type RepairPartRequest, type RepairStatus,
 } from '../lib/repairs'
 import { supabase } from '../lib/supabase'
@@ -43,6 +44,7 @@ export default function Maintenance() {
         {tabs.map((item) => <button key={item.key} role="tab" aria-selected={tab === item.key} onClick={() => setTab(item.key)}
           className={`rounded-lg border px-4 py-2 text-sm font-medium ${tab === item.key ? 'border-accent btn-gel' : 'border-line bg-surface'}`}>{item.label}</button>)}
       </div>
+      {hasRole('owner') && <SkipTestingToggle />}
       {tab === 'work' && <WorkQueue />}
       {tab === 'requests' && <PartRequests query={requests} canManage={canManage} />}
       {tab === 'parts' && canManage && <PartsCatalog />}
@@ -50,18 +52,47 @@ export default function Maintenance() {
   )
 }
 
+function SkipTestingToggle() {
+  const client = useQueryClient()
+  const skip = useRepairSkipTesting()
+  const save = useMutation({
+    mutationFn: async (value: boolean) => {
+      const { error } = await supabase.from('app_settings').upsert({ key: 'repair_skip_testing', value: value ? 1 : 0 }, { onConflict: 'key' })
+      if (error) throw error
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['repair-skip-testing'] }),
+  })
+  return <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+    <label className="flex items-center gap-2">
+      <input type="checkbox" checked={skip.data === true} disabled={skip.isLoading || save.isPending} onChange={(event) => save.mutate(event.target.checked)} />
+      تخطي خطوة الاختبار (بعد الإصلاح الجهاز يبقى جاهز للتسليم على طول)
+    </label>
+    <ErrorText error={save.error} />
+  </div>
+}
+
 async function loadRequests() {
   const { data, error } = await supabase.from('repair_part_requests')
-    .select('id,order_id,branch_id,part_id,qty,status,requested_at,decision_note,repair_parts(name),repair_orders(order_number,device_model)')
+    .select('id,order_id,branch_id,part_id,qty,status,requested_at,decision_note,vendor_name,unit_cost,is_paid,repair_parts(name),repair_orders(order_number,device_model)')
     .in('status', ['pending', 'approved']).order('requested_at', { ascending: true }).limit(200)
   if (error) throw error
   return data as unknown as RepairPartRequest[]
 }
 
+/** "My work": the statuses where this role has something to do next. */
+function myStatuses(hasRole: ReturnType<typeof useAuth>['hasRole']): RepairStatus[] {
+  const tech: RepairStatus[] = ['received', 'diagnosing', 'repairing', 'testing']
+  const cashier: RepairStatus[] = ['awaiting_approval', 'ready', 'cancelled', 'unrepairable']
+  if (hasRole('owner', 'manager')) return [...tech, ...cashier]
+  if (hasRole('technician')) return tech
+  if (hasRole('cashier')) return cashier
+  return [...tech, ...cashier]
+}
+
 function WorkQueue() {
-  const { session } = useAuth()
+  const { session, hasRole } = useAuth()
   const userId = session?.user.id
-  const [queue, setQueue] = useState('new')
+  const [queue, setQueue] = useState('mine')
   const [selected, setSelected] = useState<string | null>(null)
   const branches = useQuery({
     queryKey: ['repair-branches', userId],
@@ -82,15 +113,16 @@ function WorkQueue() {
     },
   })
   const all = orders.data ?? []
-  const current = QUEUES.find((item) => item.key === queue) ?? QUEUES[0]
+  const queues = [{ key: 'mine', label: 'شغلي أنا', statuses: myStatuses(hasRole), hint: 'اللي محتاج إجراء منك دلوقتي' }, ...QUEUES]
+  const current = queues.find((item) => item.key === queue) ?? queues[0]
   const rows = all.filter((order) => current.statuses.includes(order.status))
   if (orders.isLoading || branches.isLoading) return <State kind="loading" />
   if (orders.isError || branches.isError) return <State kind="error" text="تعذّر تحميل الصيانة. تأكد من تطبيق آخر تحديث لقاعدة البيانات."
     action={<Button onClick={() => { void orders.refetch(); void branches.refetch() }}>حاول تاني</Button>} />
 
   return <>
-    <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-      {QUEUES.map((item) => {
+    <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-7">
+      {queues.map((item) => {
         const count = all.filter((order) => item.statuses.includes(order.status)).length
         return <button key={item.key} onClick={() => setQueue(item.key)} aria-pressed={queue === item.key}
           className={`rounded-2xl border p-3 text-start transition ${queue === item.key ? 'border-accent bg-accent/10' : 'border-line bg-surface hover:bg-bg'}`}>
@@ -152,12 +184,14 @@ function PartRequests({ query, canManage }: { query: ReturnType<typeof useQuery<
       <p className="text-sm text-muted" dir="auto">
         لجهاز {request.repair_orders?.device_model} · <bdi>{request.repair_orders ? repairNumber(request.repair_orders.order_number) : ''}</bdi> · {formatCairo(request.requested_at)}
       </p>
+      <PartPurchaseSummary request={request} />
+      {(request.status === 'pending' || (canManage && request.status === 'approved')) && <PartPurchaseForm request={request} />}
       {canManage && request.status === 'pending' && <div className="flex flex-wrap items-end gap-2">
         <Field label="ملاحظة (إلزامية عند الرفض)" className="min-w-48 flex-1">
           <input className={inputCls} maxLength={500} value={notes[request.id] ?? ''} onChange={(event) => setNotes({ ...notes, [request.id]: event.target.value })} />
         </Field>
         <Button variant="danger" disabled={act.isPending || !(notes[request.id] ?? '').trim()} onClick={() => act.mutate({ id: request.id, action: 'rejected' })}>رفض</Button>
-        <Button variant="primary" disabled={act.isPending} onClick={() => act.mutate({ id: request.id, action: 'approved' })}>موافقة</Button>
+        <Button variant="primary" disabled={act.isPending || !request.vendor_name || request.unit_cost == null} onClick={() => act.mutate({ id: request.id, action: 'approved' })}>موافقة</Button>
       </div>}
       {canManage && request.status === 'approved' &&
         <Button variant="primary" disabled={act.isPending} onClick={() => act.mutate({ id: request.id, action: 'receive' })}>استلمت القطعة (تضاف للمخزن وتتصرف على الجهاز)</Button>}

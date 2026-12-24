@@ -5,7 +5,7 @@ import { supabase } from './supabase'
 
 export type NotificationRow = {
   id: string
-  kind: 'low_stock' | 'shift_difference' | 'installment_overdue' | 'tax_due' | 'supplier_overdue' | 'task_due'
+  kind: 'low_stock' | 'shift_difference' | 'installment_overdue' | 'tax_due' | 'supplier_overdue' | 'task_due' | 'repair_part_request'
   severity: 'info' | 'warn' | 'critical'
   title: string
   body: string | null
@@ -21,6 +21,7 @@ export const KIND_LABEL: Record<NotificationRow['kind'], string> = {
   tax_due: 'ضريبة موبايل',
   supplier_overdue: 'مورد متأخر',
   task_due: 'مهمة',
+  repair_part_request: 'طلب قطعة صيانة',
 }
 
 export const SEVERITY_TONE = { info: 'neutral', warn: 'warn', critical: 'danger' } as const

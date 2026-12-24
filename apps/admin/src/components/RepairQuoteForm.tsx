@@ -16,6 +16,7 @@ export default function RepairQuoteForm({ order, current, onSaved }: {
   const [labor, setLabor] = useState(order.quoted_at ? fromMinor(toMinor(order.labor_cost)) : '')
   const [lines, setLines] = useState<Line[]>(current.map((line) => ({ part_id: line.part_id, qty: line.qty })))
   const [pick, setPick] = useState('')
+  const [needsParts, setNeedsParts] = useState<boolean | null>(order.quoted_at ? (order.needs_parts ?? (current.length > 0)) : null)
   const templates = useRepairTemplates()
   const parts = useQuery({
     queryKey: ['repair-parts'],
@@ -42,10 +43,12 @@ export default function RepairQuoteForm({ order, current, onSaved }: {
 
   const save = useMutation({
     mutationFn: async () => {
+      if (needsParts === null) throw new Error('حدد هل الجهاز محتاج قطع غيار ولا لأ.')
+      if (needsParts && lines.length === 0) throw new Error('ضيف القطعة المطلوبة، أو اختار "مش محتاج قطع غيار".')
       if (!Number.isFinite(laborMinor) || laborMinor < 0) throw new Error('اكتب تكلفة المصنعية بشكل صحيح (أرقام فقط).')
       const { data, error } = await supabase.rpc('submit_repair_quote', {
         p_id: order.id, p_revision: order.revision,
-        p_quote: { diagnosis: diagnosis.trim(), labor_cost: fromMinor(laborMinor), parts: lines },
+        p_quote: { diagnosis: diagnosis.trim(), labor_cost: fromMinor(laborMinor), needs_parts: needsParts, parts: needsParts ? lines : [] },
       })
       if (error) throw error
       return data as number
@@ -66,6 +69,12 @@ export default function RepairQuoteForm({ order, current, onSaved }: {
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border border-line bg-bg p-3">
       <h3 className="font-semibold">التشخيص والتسعير</h3>
+      {(templates.data ?? []).some((t) => t.is_active) && <div className="flex flex-wrap gap-2" aria-label="إصلاحات شائعة">
+        {templates.data?.filter((t) => t.is_active).slice(0, 8).map((t) => <Button key={t.id} small type="button" onClick={() => {
+          setLabor(fromMinor(toMinor(t.default_labor)))
+          if (!diagnosis.trim()) setDiagnosis(t.name)
+        }}>{t.name}</Button>)}
+      </div>}
       {(templates.data ?? []).some((t) => t.is_active) && (
         <Field label="قالب جاهز (اختياري)" hint="بيملّي المصنعية، وتقدر تعدّلها.">
           <select className={inputCls} defaultValue="" onChange={(event) => {
@@ -82,9 +91,18 @@ export default function RepairQuoteForm({ order, current, onSaved }: {
       <Field label="المشكلة اللي لقيتها في الجهاز" hint="الكلام ده هو اللي هيتقال للعميل.">
         <textarea className={inputCls} rows={3} maxLength={1500} required value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} />
       </Field>
-      <div>
+      <div role="radiogroup" aria-label="هل الجهاز محتاج قطع غيار" className="space-y-1">
+        <p className="text-xs font-medium text-muted">الجهاز محتاج قطع غيار؟</p>
+        <div className="flex gap-2">
+          <Button type="button" aria-pressed={needsParts === false} variant={needsParts === false ? 'primary' : undefined}
+            onClick={() => { setNeedsParts(false); setLines([]) }}>لا، يتصلح من غير قطع</Button>
+          <Button type="button" aria-pressed={needsParts === true} variant={needsParts === true ? 'primary' : undefined}
+            onClick={() => setNeedsParts(true)}>أيوه، محتاج قطع غيار</Button>
+        </div>
+      </div>
+      {needsParts && <div>
         <p className="mb-1 text-xs font-medium text-muted">قطع الغيار المطلوبة</p>
-        {lines.length === 0 && <p className="text-sm text-muted">مفيش قطع مضافة. سيبها فاضية لو الإصلاح مش محتاج قطع.</p>}
+        {lines.length === 0 && <p className="text-sm text-muted">لسه ما ضفتش قطع.</p>}
         <ul className="space-y-2">
           {lines.map((line) => {
             const part = partOf(line.part_id)
@@ -108,8 +126,8 @@ export default function RepairQuoteForm({ order, current, onSaved }: {
         </div>
         {parts.isSuccess && catalog.length === 0 && <p className="mt-1 text-xs text-muted">لسه مفيش قطع غيار مسجلة. المدير يضيفها من "قطع الغيار".</p>}
         {lines.some((line) => stock(line.part_id) < line.qty) && levels.isSuccess &&
-          <p className="mt-2 text-xs text-warn">القطع الناقصة هتتبعت للمدير كطلب تلقائيًا أول ما تحفظ.</p>}
-      </div>
+          <p className="mt-2 text-xs text-warn">القطع الناقصة هتتبعت للمالك كطلب شراء تلقائيًا أول ما تحفظ، وهتكتب بعدها اسم المورد والسعر وهل اتدفعت.</p>}
+      </div>}
       <Field label="مصنعية الفني (جنيه)">
         <input className={inputCls} inputMode="decimal" dir="ltr" placeholder="0" value={labor} onChange={(event) => setLabor(event.target.value)} />
       </Field>
