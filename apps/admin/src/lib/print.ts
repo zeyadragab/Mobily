@@ -28,7 +28,7 @@ const PAGE: Record<string, { size: string; margin: string; narrow: boolean }> = 
  * of the given document type at the bottom, only when `opts.footer` is given (receipts and invoices).
  * Without it the document prints plain on A4 as before (labels, lists, reports). `opts.paper` forces a size.
  */
-export function printDocument(title: string, bodyHtml: string, opts: { footer?: PrintFooter; paper?: string; kind?: PrintKind } = {}): Promise<void> {
+export function printDocument(title: string, bodyHtml: string, opts: { footer?: PrintFooter; paper?: string; kind?: PrintKind; /** branded layout: the document draws its own header and footer, plus its own css */ branded?: string } = {}): Promise<void> {
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;inset-inline-end:0;bottom:0;width:0;height:0;border:0'
@@ -37,13 +37,13 @@ export function printDocument(title: string, bodyHtml: string, opts: { footer?: 
   if (!doc) { frame.remove(); return Promise.resolve() }
   const receipt = !!opts.footer
   const page = PAGE[opts.paper ?? (receipt ? store?.paper : undefined) ?? 'A4'] ?? PAGE.A4
-  const head = receipt && store?.store_name
+  const head = receipt && store?.store_name && opts.branded === undefined
     ? `<header class="store"><strong>${escapeHtml(store.store_name)}</strong>${
         [store.phone, store.address, store.tax_number && `الرقم الضريبي: ${store.tax_number}`].filter(Boolean)
           .map((t) => `<div class="muted">${escapeHtml(t)}</div>`).join('')}</header>`
     : ''
   const footText = opts.footer && store ? store[`footer_${opts.footer}`] : ''
-  const foot = footText ? `<footer class="foot">${escapeHtml(footText)}</footer>` : ''
+  const foot = footText && opts.branded === undefined ? `<footer class="foot">${escapeHtml(footText)}</footer>` : ''
   doc.open()
   doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>
@@ -55,6 +55,7 @@ export function printDocument(title: string, bodyHtml: string, opts: { footer?: 
   .sign{display:flex;justify-content:space-between;margin-top:48px;font-size:12px}
   .store{text-align:center;border-bottom:1px dashed #999;padding-bottom:6px;margin-bottom:8px} .store strong{font-size:${page.narrow ? '15px' : '20px'}}
   .foot{text-align:center;border-top:1px dashed #999;margin-top:10px;padding-top:6px;font-size:${page.narrow ? '10px' : '12px'};color:#333;white-space:pre-wrap}
+  ${opts.branded ?? ''}
 </style></head><body>${head}${bodyHtml}${foot}</body></html>`)
   doc.close()
   const kind: PrintKind = opts.kind ?? (receipt ? 'receipt' : 'doc')
@@ -66,6 +67,8 @@ export function printDocument(title: string, bodyHtml: string, opts: { footer?: 
       const target = printerFor(kind, cfg)
       // With the bridge running, the right USB printer becomes the default first; Chrome's --kiosk-printing then prints with no dialog.
       if (target) await selectPrinter(target)
+      // Logo and QR must be loaded before the page goes to the printer.
+      await Promise.all(Array.from(doc.images).map((im) => im.complete ? null : new Promise((r) => { im.onload = im.onerror = () => r(null) })))
       frame.contentWindow?.focus(); frame.contentWindow?.print(); setTimeout(() => frame.remove(), 2000)
       if (opts.footer === 'sale' && cfg.openDrawer) void kickDrawer()
       resolve()

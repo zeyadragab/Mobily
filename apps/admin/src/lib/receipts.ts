@@ -24,20 +24,62 @@ export type SaleDoc = {
   balance?: number | null
 }
 
+const BASE = import.meta.env.BASE_URL
+/** Contact numbers printed on the sale receipt. */
+const STORE_PHONES = ['0227475070', '01111098072']
+const SUPPORT_PHONE = '01111098047'
+
+const SALE_CSS = `
+  body{font-family:Tahoma,Arial,sans-serif;color:#000;font-size:11px;padding:0 2mm}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:6px}
+  .top img{width:32mm;height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .top .ph{direction:ltr;text-align:left;font-weight:bold;font-size:13px;line-height:1.5}
+  .ttl{margin:4px 0 8px;text-align:center;font-weight:bold;font-size:14px;border:1px solid #000;padding:3px 0}
+  .meta{display:flex;justify-content:space-between;gap:6px;font-weight:bold;font-size:11px;margin:3px 0}
+  table.g{width:100%;border-collapse:collapse;margin:6px 0;table-layout:fixed}
+  table.g th,table.g td{border:1px solid #000;padding:3px 3px;font-size:10.5px;text-align:center;font-weight:bold;word-break:break-word}
+  table.g td.nm{font-size:11.5px;padding:4px 3px 8px;border-bottom:1px dashed #000}
+  table.g td.sn{font-size:8.5px;font-weight:normal;direction:ltr}
+  table.g td.lb{text-align:center;font-size:11px} table.g td.vl{font-size:11.5px}
+  .pol{font-size:10px;line-height:1.9;font-weight:bold;margin:8px 0 4px}
+  .sup{text-align:center;border:1px solid #000;padding:3px;margin:6px 0;font-weight:bold;font-size:11px}
+  .sup .ph2{direction:ltr;display:inline-block;margin-inline-start:6px;font-size:13px}
+  .bot{display:flex;align-items:center;gap:8px;margin-top:6px}
+  .bot img{width:25mm;height:25mm;image-rendering:pixelated}
+  .bot .thx{flex:1;text-align:center;font-size:11px;font-weight:bold;line-height:1.7}
+  .bot .thx .brand{font-size:14px}`
+
 export function printSaleInvoice(d: SaleDoc, showBalance: boolean) {
-  const lines = d.lines.map((l) => `<tr><td>${escapeHtml(l.name)}${l.serials?.length ? `<div class="muted" dir="ltr">${escapeHtml(l.serials.join(' · '))}</div>` : ''}</td>
-    <td>${l.qty}</td><td>${escapeHtml(money(l.unit_price))}</td><td>${escapeHtml(formatEGP(toMinor(l.unit_price) * l.qty))}</td></tr>`).join('')
-  const pays = d.payments.map((p) => `<tr><td>${escapeHtml(p.label)}</td><td>${escapeHtml(money(p.amount))}</td></tr>`).join('')
+  const items = d.lines.map((l) => `<tr><td colspan="4" class="nm">${escapeHtml(l.name)}</td></tr>
+    <tr><td>${escapeHtml(formatEGP(toMinor(l.unit_price) * l.qty))}</td><td>${escapeHtml(money(l.unit_price))}</td><td>${l.qty}</td><td class="sn">${l.serials?.length ? escapeHtml(l.serials.join(' · ')) : ''}</td></tr>`).join('')
+  const total = (label: string, value: string) => `<tr><td colspan="2" class="vl">${escapeHtml(value)}</td><td colspan="2" class="lb">${escapeHtml(label)}</td></tr>`
+  const paid = d.payments.map((p) => total(`المسدد ${p.label}`, money(p.amount))).join('')
   printDocument(`فاتورة ${d.invoice_number}`, `
-    <h1>فاتورة بيع <bdi>${escapeHtml(d.invoice_number)}</bdi></h1>
-    <p class="muted">${escapeHtml(formatCairo(d.created_at))}</p>
-    ${d.customer_name || d.customer_phone ? `<p>العميل: <b>${escapeHtml(d.customer_name ?? '')}</b> <bdi>${escapeHtml(d.customer_phone ?? '')}</bdi></p>` : ''}
-    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${lines}</tbody></table>
-    ${toMinor(d.discount) > 0 ? `<p class="muted">الإجمالي قبل الخصم: ${escapeHtml(money(d.subtotal))} · الخصم: ${escapeHtml(money(d.discount))}</p>` : ''}
-    <p class="total">الصافي: ${escapeHtml(money(d.total))}</p>
-    ${pays ? `<table><tbody>${pays}</tbody></table>` : ''}
-    ${showBalance && d.balance != null && d.balance > 0 ? `<p class="total">الرصيد الحالي على العميل: ${escapeHtml(formatEGP(d.balance))}</p>` : ''}
-    ${d.notes ? `<p class="muted">${escapeHtml(d.notes)}</p>` : ''}`, { footer: 'sale' })
+    <div class="top">
+      <img src="${BASE}receipt-logo.png" alt="Phone Store">
+      <div class="ph">${STORE_PHONES.map((p) => `<div>${p}</div>`).join('')}</div>
+    </div>
+    <div class="ttl">فاتورة مبيعات</div>
+    <div class="meta"><span>إذن رقم: <bdi>${escapeHtml(d.invoice_number)}</bdi></span><span>التاريخ: ${escapeHtml(formatCairo(d.created_at).split(/[،,]/)[0])}</span></div>
+    <div class="meta"><span>اسم العميل: ${escapeHtml(d.customer_name || 'نقدي')}${d.customer_phone ? ` - <bdi>${escapeHtml(d.customer_phone)}</bdi>` : ''}</span></div>
+    <div class="meta"><span>الوقت والتاريخ: ${escapeHtml(formatCairo(d.created_at))}</span></div>
+    <table class="g">
+      <tr><th colspan="4">اسم الصنف</th></tr>
+      <tr><th>الإجمالي</th><th>السعر</th><th>العدد</th><th>C/N</th></tr>
+      ${items}
+      ${total('إجمالي القيمة', money(d.subtotal))}
+      ${total('قيمة الخصم', money(d.discount))}
+      ${total('قيمة الفاتورة', money(d.total))}
+      ${paid}
+      ${showBalance && d.balance != null && d.balance > 0 ? total('الرصيد الحالي على العميل', formatEGP(d.balance)) : ''}
+    </table>
+    ${d.notes ? `<p class="muted">${escapeHtml(d.notes)}</p>` : ''}
+    <div class="pol">سياسة الاستبدال والاسترجاع:-<br>تقديم أصل فاتورة البيع<br>أن تكون البضاعة بحالتها الأصلية وقت الشراء ومحكمة الغلق بستيكر توكيل المنتج وذلك فقط لاسترجاعها بدون عيب<br>الاسترجاع والاستبدال خلال 14 يوم<br>في حالة وجود عيب صناعة يتم إحضار تقرير من الوكيل بالعيب<br>يحق للعميل الاسترجاع والاستبدال من أي فرع</div>
+    <div class="sup">الدعم الفني <span class="ph2">${SUPPORT_PHONE}</span></div>
+    <div class="bot">
+      <img src="${BASE}receipt-qr.png" alt="QR">
+      <div class="thx">نسعد بخدمتكم دائمًا<div class="brand">PHONE STORE</div></div>
+    </div>`, { footer: 'sale', branded: SALE_CSS })
 }
 
 export function saleWhatsApp(d: SaleDoc, storeName: string): string | null {
