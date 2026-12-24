@@ -9,6 +9,7 @@ import { Button, Card, Chip, ErrorText, Field, inputCls, Modal, PageHeader, tran
 import { State } from '../components/State'
 import CategoryManager from '../components/CategoryManager'
 import CatalogImport from '../components/CatalogImport'
+import ProductDetail from '../components/ProductDetail'
 import {
   TRACKING_AR, LABEL_SIZES, groupLabelsBySize, labelPrice, printLabelGroups, printPriceList, useCategoryFields, useUnits,
   type CategoryField, type LabelSize,
@@ -87,23 +88,60 @@ export default function Products() {
   const [search, setSearch] = useState('')
   useBarcodeScanner((code) => setSearch(code)) // scan anywhere on the page to find that product
   const [cat, setCat] = useState('')
+  const [brandF, setBrandF] = useState('')
+  const [statusF, setStatusF] = useState('')
+  const [stockF, setStockF] = useState('')
+  const [condF, setCondF] = useState('')
   const [editing, setEditing] = useState<Form | null>(null)
+  const [viewing, setViewing] = useState<Product | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+  const [newCat, setNewCat] = useState<string | null>(null) // quick "new category" input inside the product form
+
+  const brands = useMemo(
+    () => [...new Set((products.data ?? []).map((p) => (p.brand ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [products.data],
+  )
+  const filtersOn = !!(cat || brandF || statusF || stockF || condF)
 
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase()
-    return (products.data ?? []).filter(
-      (p) =>
-        (!cat || p.category_id === cat) &&
-        (!s ||
-          p.name.toLowerCase().includes(s) ||
-          (p.brand ?? '').toLowerCase().includes(s) ||
-          p.variants.some((v) => v.sku.toLowerCase().includes(s) || (v.barcode ?? '').includes(s))),
-    )
-  }, [products.data, search, cat])
+    const qty = (id: string) => stock.data?.get(id) ?? 0
+    return (products.data ?? []).filter((p) => {
+      if (cat && p.category_id !== cat) return false
+      if (brandF && (p.brand ?? '').trim() !== brandF) return false
+      if (statusF === 'active' && !(p.is_active && p.is_published)) return false
+      if (statusF === 'draft' && !(p.is_active && !p.is_published)) return false
+      if (statusF === 'inactive' && p.is_active) return false
+      if (condF && !p.variants.some((v) => v.condition === condF)) return false
+      const total = p.variants.reduce((n, v) => n + qty(v.id), 0)
+      if (stockF === 'in' && total <= 0) return false
+      if (stockF === 'out' && total > 0) return false
+      if (stockF === 'low' && !p.variants.some((v) => v.reorder_level > 0 && qty(v.id) <= v.reorder_level)) return false
+      return (
+        !s ||
+        p.name.toLowerCase().includes(s) ||
+        (p.brand ?? '').toLowerCase().includes(s) ||
+        p.variants.some((v) => v.sku.toLowerCase().includes(s) || (v.barcode ?? '').includes(s))
+      )
+    })
+  }, [products.data, stock.data, search, cat, brandF, statusF, stockF, condF])
+
+  const addCat = useMutation({
+    mutationFn: async (name: string) => {
+      const { data, error } = await supabase.from('categories').insert({ name, sort_order: 100 }).select('id').single()
+      if (error) throw error
+      return data.id as string
+    },
+    onSuccess: (id) => {
+      void qc.invalidateQueries({ queryKey: ['categories'] })
+      setEditing((f) => (f ? { ...f, category_id: id } : f))
+      setNewCat(null)
+    },
+    onError: (e) => setFormError(translateError((e as { message?: string }).message ?? 'تعذّر إنشاء القسم')),
+  })
 
   function open(p?: Product) {
-    setFormError(null)
+    setFormError(null); setNewCat(null)
     if (!p) return setEditing(emptyForm())
     setEditing({
       id: p.id,
@@ -271,10 +309,31 @@ export default function Products() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <select className={`${inputCls} sm:w-48`} aria-label="القسم" value={cat} onChange={(e) => setCat(e.target.value)}>
+        <select className={`${inputCls} sm:w-44`} aria-label="القسم" value={cat} onChange={(e) => setCat(e.target.value)}>
           <option value="">كل الأقسام</option>
           {cats.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
+        <select className={`${inputCls} sm:w-40`} aria-label="العلامة التجارية" value={brandF} onChange={(e) => setBrandF(e.target.value)}>
+          <option value="">كل العلامات</option>
+          {brands.map((b) => <option key={b} value={b}>{b}</option>)}
+        </select>
+        <select className={`${inputCls} sm:w-36`} aria-label="الحالة" value={statusF} onChange={(e) => setStatusF(e.target.value)}>
+          <option value="">كل الحالات</option>
+          <option value="active">منشور</option>
+          <option value="draft">مسودة</option>
+          <option value="inactive">موقوف</option>
+        </select>
+        <select className={`${inputCls} sm:w-40`} aria-label="المخزون" value={stockF} onChange={(e) => setStockF(e.target.value)}>
+          <option value="">كل المخزون</option>
+          <option value="in">متوفر</option>
+          <option value="low">قرب ينتهي</option>
+          <option value="out">نفد</option>
+        </select>
+        <select className={`${inputCls} sm:w-36`} aria-label="حالة الصنف" value={condF} onChange={(e) => setCondF(e.target.value)}>
+          <option value="">جديد ومستعمل</option>
+          {Object.entries(CONDITION_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        {filtersOn && <Button onClick={() => { setCat(''); setBrandF(''); setStatusF(''); setStockF(''); setCondF('') }}>مسح الفلاتر</Button>}
         <Button onClick={exportCsv}>تصدير CSV</Button>
         <Button onClick={() => printPriceList(rows.flatMap((p) => p.variants.filter((v) => v.is_active).map((v) => ({ name: p.name, detail: [v.color, v.storage].filter(Boolean).join(' / '), sku: v.sku, price: formatEGP(toMinor(v.price)) }))))}>قائمة الأسعار</Button>
         <span className="flex items-center gap-1">
@@ -314,8 +373,8 @@ export default function Products() {
                 return (
                   <tr
                     key={p.id}
-                    className={`border-b border-line last:border-0 ${canEdit ? 'cursor-pointer hover:bg-bg' : ''}`}
-                    onClick={() => canEdit && open(p)}
+                    className="cursor-pointer border-b border-line last:border-0 hover:bg-bg"
+                    onClick={() => setViewing(p)}
                   >
                     <td className="p-3">
                       <p className="font-medium" dir="auto">{p.name}</p>
@@ -377,10 +436,23 @@ export default function Products() {
                 <input className={inputCls} value={editing.name} onChange={(e) => set({ name: e.target.value })} dir="auto" />
               </Field>
               <Field label="القسم">
-                <select className={inputCls} value={editing.category_id} onChange={(e) => set({ category_id: e.target.value })}>
-                  <option value="">— بدون —</option>
-                  {cats.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                <div className="flex gap-1.5">
+                  <select className={inputCls} value={editing.category_id} onChange={(e) => set({ category_id: e.target.value })}>
+                    <option value="">— بدون —</option>
+                    {cats.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <Button small type="button" onClick={() => setNewCat(newCat === null ? '' : null)}>+ قسم</Button>
+                </div>
+                {newCat !== null && (
+                  <div className="mt-1.5 flex gap-1.5">
+                    <input
+                      className={inputCls} autoFocus dir="auto" placeholder="اسم القسم الجديد" aria-label="اسم القسم الجديد"
+                      value={newCat} onChange={(e) => setNewCat(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (newCat.trim()) addCat.mutate(newCat.trim()) } }}
+                    />
+                    <Button small type="button" variant="primary" disabled={!newCat.trim() || addCat.isPending} onClick={() => addCat.mutate(newCat.trim())}>إضافة</Button>
+                  </div>
+                )}
               </Field>
               <Field label="التتبع" hint="IMEI: 15 رقم بفحص صحة الرقم. السيريال الداخلي: أي كود فريد.">
                 <select className={inputCls} value={editing.tracking_mode} onChange={(e) => set({ tracking_mode: e.target.value as Form['tracking_mode'] })}>
@@ -477,6 +549,17 @@ export default function Products() {
           </div>
         )}
       </Modal>
+      <ProductDetail
+        product={viewing}
+        onClose={() => setViewing(null)}
+        onEdit={canEdit ? (p) => { setViewing(null); open(p) } : undefined}
+        stock={stock.data}
+        costs={costs.data}
+        canCost={canCost}
+        fields={viewing?.category_id ? fieldsOf(viewing.category_id) : []}
+        categorySize={(cats.data ?? []).find((c) => c.id === viewing?.category_id)?.label_size ?? null}
+        defaultSize={labelSize}
+      />
       <CategoryManager open={catMgr} onClose={() => setCatMgr(false)} />
       <CatalogImport open={importing} onClose={() => setImporting(false)} />
     </div>

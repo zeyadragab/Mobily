@@ -23,8 +23,11 @@ export function fromMinor(minor: number): string {
 }
 
 export function formatEGP(minor: number): string {
-  return new Intl.NumberFormat('ar-EG', {
-    style: 'currency',
-    currency: 'EGP',
+  // Western digits with "," thousands and "." decimals: the Arabic-Indic separators
+  // (٬ and ٫) both look like a comma, so 1.00 was easily misread as 1,000.
+  const n = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(minor / 100)
+  return `${n} ج.م.`
 }

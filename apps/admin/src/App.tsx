@@ -8,6 +8,7 @@ import Login from './pages/Login'
 import ResetPassword from './pages/ResetPassword'
 import { NAV } from './lib/roles'
 import { usePointerFx } from './lib/fx'
+import { useNumberPreview } from './lib/numberPreview'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Products = lazy(() => import('./pages/Products'))
@@ -88,6 +89,7 @@ const PAGES: Record<string, React.ReactNode> = {
 
 export default function App() {
   usePointerFx()
+  useNumberPreview()
   return (
     <>
       <AppRoutes />

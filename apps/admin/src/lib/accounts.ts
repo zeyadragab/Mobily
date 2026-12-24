@@ -80,3 +80,11 @@ export type ShiftAlert = {
   created_at: string
   cash_sessions: { shift_no: number } | null
 }
+
+export type AccountPreset = { name: string; kind: AccountKind; number: string }
+/** The store's payment machines (read from the device labels). Shown by «+ ماكينة» so each is one click to create. */
+export const MACHINE_PRESETS: AccountPreset[] = [
+  { name: 'ماكينة SuperPay', kind: 'machine', number: 'P337249L10309' },
+  { name: 'ماكينة PAX A960', kind: 'machine', number: '1180006326' },
+  { name: 'ماكينة OPay', kind: 'machine', number: '' },
+]

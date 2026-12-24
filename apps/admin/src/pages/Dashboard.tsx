@@ -37,9 +37,15 @@ function prevRange(p: Preset, from: string, to: string): { from: string; to: str
 
 function Stat({ to, label, value, hint, tone, children }: { to?: string; label: string; value: string | number; hint?: string; tone?: 'warn'; children?: React.ReactNode }) {
   const body = (
-    <Card className={`h-full p-5 ${to ? 'transition hover:border-accent' : ''}`}>
+    <Card className={`h-full min-w-0 p-5 ${to ? 'transition hover:border-accent' : ''}`}>
       <p className="text-sm text-muted">{label}</p>
-      <p className={`mt-1 text-3xl font-bold ${tone === 'warn' && Number(value) > 0 ? 'text-warn' : ''}`}>{value}</p>
+      {/* container-query sizing: long amounts shrink to fit the card instead of spilling into the neighbour */}
+      <div style={{ containerType: 'inline-size' }} className="mt-1 min-w-0">
+        <p
+          style={{ fontSize: 'clamp(1rem, 8.5cqw, 1.875rem)', lineHeight: 1.25 }}
+          className={`whitespace-nowrap font-bold ${tone === 'warn' && Number(value) > 0 ? 'text-warn' : ''}`}
+        >{value}</p>
+      </div>
       {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
       {children}
     </Card>

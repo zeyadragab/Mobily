@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthProvider'
 import ApproverPin from '../components/ApproverPin'
 import { State } from '../components/State'
 import { Button, Card, Chip, ErrorText, Field, inputCls, Modal, PageHeader } from '../components/ui'
-import { ACCOUNT_KIND, CONTROL_KIND, isInstapay, useAccounts, type AccountKind, type ControlRow, type MoneyAccount, type ShiftAlert } from '../lib/accounts'
+import { ACCOUNT_KIND, CONTROL_KIND, isInstapay, useAccounts, MACHINE_PRESETS, type AccountKind, type AccountPreset, type ControlRow, type MoneyAccount, type ShiftAlert } from '../lib/accounts'
 import { DRAWER_HINT, useDrawerBalances, type DrawerCode } from '../lib/drawers'
 import { formatEGP, fromMinor, toMinor } from '../lib/money'
 import { downloadCsv } from '../lib/repairs'
@@ -12,7 +12,8 @@ import { supabase } from '../lib/supabase'
 import { formatCairo } from '../lib/time'
 
 type Dlg =
-  | { type: 'account'; acc: MoneyAccount | null; name?: string }
+  | { type: 'account'; acc: MoneyAccount | null; preset?: AccountPreset }
+  | { type: 'machines' }
   | { type: 'balance'; acc: MoneyAccount }
   | { type: 'transfer' }
   | { type: 'cash' }
@@ -72,7 +73,8 @@ export default function Accounts() {
         actions={boss && <>
           <Button onClick={() => setDlg({ type: 'cash' })}>إضافة / سحب نقدية</Button>
           <Button disabled={list.filter((a) => a.is_active).length < 2} onClick={() => setDlg({ type: 'transfer' })}>تحويل بين الحسابات</Button>
-          {!list.some(isInstapay) && <Button onClick={() => setDlg({ type: 'account', acc: null, name: 'InstaPay' })}>+ حساب InstaPay</Button>}
+          <Button onClick={() => setDlg({ type: 'machines' })}>+ ماكينة</Button>
+          {!list.some(isInstapay) &&<Button onClick={() => setDlg({ type: 'account', acc: null, preset: { name: 'InstaPay', kind: 'wallet', number: '' } })}>+ حساب InstaPay</Button>}
           <Button variant="primary" onClick={() => setDlg({ type: 'account', acc: null })}>+ حساب جديد</Button>
         </>} />
 
@@ -157,7 +159,21 @@ export default function Accounts() {
         </Card>}
       </>}
 
-      {dlg?.type === 'account' && <AccountForm acc={dlg.acc} presetName={dlg.name} onClose={() => setDlg(null)} onDone={done} />}
+      <Modal open={dlg?.type === 'machines'} onClose={() => setDlg(null)} title="إضافة ماكينة دفع"
+        footer={<Button onClick={() => setDlg({ type: 'account', acc: null, preset: { name: '', kind: 'machine', number: '' } })}>ماكينة أخرى</Button>}>
+        <ul className="space-y-2">
+          {MACHINE_PRESETS.map((p) => {
+            const exists = list.some((a) => a.name === p.name || (p.number !== '' && a.number === p.number))
+            return (
+              <li key={p.name} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3 text-sm">
+                <span dir="auto"><b>{p.name}</b>{p.number && <span className="text-muted"> · <bdi>{p.number}</bdi></span>}</span>
+                {exists ? <Chip tone="ok">مضافة</Chip> : <Button small variant="primary" onClick={() => setDlg({ type: 'account', acc: null, preset: p })}>إضافة</Button>}
+              </li>
+            )
+          })}
+        </ul>
+      </Modal>
+      {dlg?.type === 'account' && <AccountForm acc={dlg.acc} preset={dlg.preset} onClose={() => setDlg(null)} onDone={done} />}
       {dlg?.type === 'balance' && <BalanceForm acc={dlg.acc} onClose={() => setDlg(null)} onDone={done} />}
       {dlg?.type === 'transfer' && <TransferForm accounts={list.filter((a) => a.is_active)} onClose={() => setDlg(null)} onDone={done} />}
       {dlg?.type === 'cash' && <CashMoveForm onClose={() => setDlg(null)} onDone={done} />}
@@ -183,9 +199,9 @@ function Limit({ label, used, limit }: { label: string; used: number | string; l
 type FormProps = { onClose: () => void; onDone: () => void }
 const needsPin = (e: unknown) => /override required/i.test((e as { message?: string })?.message ?? '')
 
-function AccountForm({ acc, presetName, onClose, onDone }: FormProps & { acc: MoneyAccount | null; presetName?: string }) {
+function AccountForm({ acc, preset, onClose, onDone }: FormProps & { acc: MoneyAccount | null; preset?: AccountPreset }) {
   const [f, setF] = useState({
-    kind: (acc?.kind ?? 'wallet') as AccountKind, name: acc?.name ?? presetName ?? '', number: acc?.number ?? '',
+    kind: (acc?.kind ?? preset?.kind ?? 'wallet') as AccountKind, name: acc?.name ?? preset?.name ?? '', number: acc?.number ?? preset?.number ?? '',
     daily: acc?.daily_limit != null ? String(acc.daily_limit) : '', monthly: acc?.monthly_limit != null ? String(acc.monthly_limit) : '',
     min: acc ? String(acc.min_balance) : '0', active: acc?.is_active ?? true,
   })
