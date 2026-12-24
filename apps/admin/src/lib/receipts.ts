@@ -133,44 +133,44 @@ const REPAIR_CSS = `
   @page{size:A4;margin:0}
   *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{margin:0;padding:0;font-family:Tahoma,Arial,sans-serif;color:#0b1f4d;font-size:11px;line-height:1.35}
-  .pg{display:flex;flex-direction:column;gap:5px;height:296.5mm;padding:7mm 7mm 0;overflow:hidden}
-  .hd{display:flex;align-items:center;gap:10px}
-  .hd .logo{width:40mm;flex:none;border-radius:10px}
+  .pg{display:flex;flex-direction:column;gap:12px;height:296.5mm;padding:5mm 7mm 0;overflow:hidden}
+  .hd{display:flex;align-items:center;gap:12px}
+  .hd .logo{width:34mm;flex:none;border-radius:10px}
   .hd .t{flex:1;margin-inline-start:0;background:linear-gradient(90deg,#0a2a66,#14418f);color:#fff;font-weight:bold;font-size:18px;text-align:center;padding:7px 12px;border-radius:30px 0 0 30px;position:relative;overflow:hidden}
   .hd .t:after{content:"";position:absolute;inset-block:0;inset-inline-start:-14px;width:46px;background:linear-gradient(90deg,#2f8cff,#7cc2ff);transform:skewX(-24deg);opacity:.9}
   .no{display:flex;align-items:center;gap:6px;width:62mm;margin-top:-2px}
   .no b{background:#0a2a66;color:#fff;padding:5px 14px;border-radius:0 18px 18px 0;font-size:13px}
   .no span{flex:1;border:1.5px solid #0a2a66;border-radius:10px;padding:3px 8px;font-weight:bold;font-size:13px;direction:ltr;text-align:center;min-height:24px}
-  .ln{display:grid;grid-template-columns:1fr 1fr;gap:4px 30px;font-weight:bold;font-size:12px}
+  .ln{display:grid;grid-template-columns:1fr 1fr;gap:6px 30px;font-weight:bold;font-size:12.5px}
   .ln div{display:flex;gap:4px;align-items:baseline}
   .f{flex:1;border-bottom:1.3px dotted #0a2a66;min-height:15px;padding:0 4px;font-weight:normal;color:#000}
-  .row{display:flex;gap:10px}.row>*{flex:1}
-  .card{border:2px solid #1f6fd6;border-radius:12px;position:relative;padding:18px 10px 6px;background:#fff}
-  .card>h3{position:absolute;top:-1px;inset-inline-start:50%;transform:translate(50%,-50%);margin:0;white-space:nowrap;background:linear-gradient(90deg,#0a2a66,#1b53b0);color:#fff;font-size:13px;padding:4px 20px;border-radius:20px}
+  .row{display:flex;gap:16px}.row>*{flex:1}
+  .card{border:2px solid #1f6fd6;border-radius:12px;position:relative;padding:20px 12px 8px;background:#fff}
+  .card>h3{position:absolute;top:-1px;inset-inline-start:50%;transform:translate(50%,-50%);margin:0;white-space:nowrap;background:linear-gradient(90deg,#0a2a66,#1b53b0);color:#fff;font-size:13px;padding:3px 20px;border-radius:20px}
   [dir=rtl] .card>h3{transform:translate(50%,-50%);inset-inline-start:auto;right:50%}
-  .card .ln1{display:flex;gap:4px;align-items:baseline;font-weight:bold;font-size:12px;margin:4px 0}
+  .card .ln1{display:flex;gap:4px;align-items:baseline;font-weight:bold;font-size:12.5px;margin:4px 0}
   .card.y{background:#fff6d6;border-color:#f2b705}.card.y>h3{background:#f2b705;color:#0a2a66}
   .card.wide{padding-top:22px}.card.grow{flex:1;display:flex;flex-direction:column}.card.grow .desc{flex:1}
-  .ck{display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;font-weight:bold;font-size:12px}
+  .ck{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-weight:bold;font-size:12.5px}
   .ck.one{grid-template-columns:1fr}
   .ck label{display:flex;align-items:center;gap:6px}
   .bx{width:14px;height:14px;border:1.8px solid #0a2a66;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;line-height:1;flex:none}
-  .pat{display:grid;grid-template-columns:repeat(3,22px);gap:6px 14px;justify-content:center;border:1.5px solid #f2b705;border-radius:8px;padding:8px;background:#fff;margin-top:3px}
+  .pat{display:grid;grid-template-columns:repeat(3,22px);gap:4px 14px;justify-content:center;border:1.5px solid #f2b705;border-radius:8px;padding:6px;background:#fff;margin-top:3px}
   .pat i{width:14px;height:14px;border:1.6px solid #0a2a66;border-radius:50%;display:block}
-  .note{font-size:9.5px;font-weight:bold;line-height:1.5;margin-top:4px}
-  .desc{min-height:62px;font-size:12px;padding:2px 6px;background:repeating-linear-gradient(transparent 0 20px,#0a2a66 20px 21px);line-height:21px}
-  .terms{margin:0;padding:0;list-style:none;font-size:10.4px;font-weight:bold;line-height:1.5;counter-reset:t}
-  .terms li{display:flex;gap:7px;align-items:flex-start;margin:2px 0;counter-increment:t}
+  .note{font-size:9px;font-weight:bold;line-height:1.45;margin-top:2px}
+  .desc{min-height:40px;font-size:12px;padding:2px 6px;background:repeating-linear-gradient(transparent 0 20px,#0a2a66 20px 21px);line-height:21px}
+  .terms{margin:0;padding:0;list-style:none;font-size:11px;font-weight:bold;line-height:1.45;counter-reset:t}
+  .terms li{display:flex;gap:8px;align-items:flex-start;margin:2px 0;counter-increment:t}
   .terms li:before{content:counter(t);flex:none;width:19px;height:19px;border-radius:50%;background:#1f6fd6;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;margin-top:1px}
   .amt{display:inline-block;min-width:60px;border:1.3px solid #0a2a66;border-radius:8px;height:17px;vertical-align:middle;padding:0 6px;text-align:center}
-  .sig .f{min-height:34px}
+  .sig .f{min-height:26px}
   .sig h3{margin:0 0 4px;font-size:13px}
-  .ft{margin:auto -7mm 0;background:linear-gradient(180deg,#14418f,#082256);color:#fff;border-radius:18px 18px 0 0;padding:12px calc(7mm + 16px);display:flex;align-items:center;gap:14px}
+  .ft{margin:auto -7mm 0;background:linear-gradient(180deg,#14418f,#082256);color:#fff;border-radius:18px 18px 0 0;padding:10px calc(7mm + 16px);display:flex;align-items:center;gap:14px}
   .ft .tx{flex:1;display:flex;flex-direction:column;gap:7px;font-weight:bold;font-size:13px}
   .ft .tx div{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
   .ft .ph{direction:ltr;font-size:14px}
   .ft .ic{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#fff;color:#0a2a66;align-items:center;justify-content:center;font-size:11px;margin-inline-end:6px}
-  .ft img{width:26mm;height:26mm;background:#fff;padding:2px;border-radius:6px;image-rendering:pixelated}`
+  .ft img{width:24mm;height:24mm;background:#fff;padding:2px;border-radius:6px;image-rendering:pixelated}`
 
 export function printRepairReceipt(d: RepairDoc) {
   const e = escapeHtml
