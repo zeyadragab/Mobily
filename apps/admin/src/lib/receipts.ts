@@ -2,6 +2,8 @@ import { formatEGP, toMinor } from './money'
 import { escapeHtml, printDocument } from './print'
 import { whatsappDigits } from './repairs'
 import { formatCairo } from './time'
+import LOGO from '../assets/receipt-logo.png?inline'
+import QR from '../assets/receipt-qr.png?inline'
 
 /** Printed documents and WhatsApp links for the sale invoice, return, installment receipt, repair receipt and trade-in contract.
  *  The store header and the footer text come from the store settings (lib/print.ts); the paper size too. */
@@ -24,7 +26,7 @@ export type SaleDoc = {
   balance?: number | null
 }
 
-const BASE = import.meta.env.BASE_URL
+// LOGO and QR are embedded as data URLs: an image fetched while the print dialog opens can come out blank.
 /** Contact numbers printed on the sale receipt. */
 const STORE_PHONES = ['0227475070', '01111098072']
 const SUPPORT_PHONE = '01111098047'
@@ -56,7 +58,7 @@ export function printSaleInvoice(d: SaleDoc, showBalance: boolean) {
   const paid = d.payments.map((p) => total(`المسدد ${p.label}`, money(p.amount))).join('')
   printDocument(`فاتورة ${d.invoice_number}`, `
     <div class="top">
-      <img src="${BASE}receipt-logo.png" alt="Phone Store">
+      <img src="${LOGO}" alt="Phone Store">
       <div class="ph">${STORE_PHONES.map((p) => `<div>${p}</div>`).join('')}</div>
     </div>
     <div class="ttl">فاتورة مبيعات</div>
@@ -77,8 +79,8 @@ export function printSaleInvoice(d: SaleDoc, showBalance: boolean) {
     <div class="pol">سياسة الاستبدال والاسترجاع:-<br>تقديم أصل فاتورة البيع<br>أن تكون البضاعة بحالتها الأصلية وقت الشراء ومحكمة الغلق بستيكر توكيل المنتج وذلك فقط لاسترجاعها بدون عيب<br>الاسترجاع والاستبدال خلال 14 يوم<br>في حالة وجود عيب صناعة يتم إحضار تقرير من الوكيل بالعيب<br>يحق للعميل الاسترجاع والاستبدال من أي فرع</div>
     <div class="sup">الدعم الفني <span class="ph2">${SUPPORT_PHONE}</span></div>
     <div class="bot">
-      <img src="${BASE}receipt-qr.png" alt="QR">
       <div class="thx">نسعد بخدمتكم دائمًا<div class="brand">PHONE STORE</div></div>
+      <img src="${QR}" alt="QR">
     </div>`, { footer: 'sale', branded: SALE_CSS })
 }
 
@@ -125,22 +127,136 @@ export type RepairDoc = {
   device_model: string; serial: string | null; imei1: string | null; complaint: string; intake_condition: string; accessories: string | null
   quote_total: number | string | null; warranty_days: number | null
 }
+const STORE_ADDRESS = '27 Darna Building, EL Saada street, Zahraa El Maadi'
+
+const REPAIR_CSS = `
+  @page{size:A4;margin:0}
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{margin:0;padding:0;font-family:Tahoma,Arial,sans-serif;color:#0b1f4d;font-size:11px;line-height:1.35}
+  .pg{display:flex;flex-direction:column;gap:5px;height:296.5mm;padding:7mm 7mm 0;overflow:hidden}
+  .hd{display:flex;align-items:center;gap:10px}
+  .hd .logo{width:40mm;flex:none;border-radius:10px}
+  .hd .t{flex:1;margin-inline-start:0;background:linear-gradient(90deg,#0a2a66,#14418f);color:#fff;font-weight:bold;font-size:18px;text-align:center;padding:7px 12px;border-radius:30px 0 0 30px;position:relative;overflow:hidden}
+  .hd .t:after{content:"";position:absolute;inset-block:0;inset-inline-start:-14px;width:46px;background:linear-gradient(90deg,#2f8cff,#7cc2ff);transform:skewX(-24deg);opacity:.9}
+  .no{display:flex;align-items:center;gap:6px;width:62mm;margin-top:-2px}
+  .no b{background:#0a2a66;color:#fff;padding:5px 14px;border-radius:0 18px 18px 0;font-size:13px}
+  .no span{flex:1;border:1.5px solid #0a2a66;border-radius:10px;padding:3px 8px;font-weight:bold;font-size:13px;direction:ltr;text-align:center;min-height:24px}
+  .ln{display:grid;grid-template-columns:1fr 1fr;gap:4px 30px;font-weight:bold;font-size:12px}
+  .ln div{display:flex;gap:4px;align-items:baseline}
+  .f{flex:1;border-bottom:1.3px dotted #0a2a66;min-height:15px;padding:0 4px;font-weight:normal;color:#000}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  .card{border:2px solid #1f6fd6;border-radius:12px;position:relative;padding:18px 10px 6px;background:#fff}
+  .card>h3{position:absolute;top:-1px;inset-inline-start:50%;transform:translate(50%,-50%);margin:0;white-space:nowrap;background:linear-gradient(90deg,#0a2a66,#1b53b0);color:#fff;font-size:13px;padding:4px 20px;border-radius:20px}
+  [dir=rtl] .card>h3{transform:translate(50%,-50%);inset-inline-start:auto;right:50%}
+  .card .ln1{display:flex;gap:4px;align-items:baseline;font-weight:bold;font-size:12px;margin:4px 0}
+  .card.y{background:#fff6d6;border-color:#f2b705}.card.y>h3{background:#f2b705;color:#0a2a66}
+  .card.wide{padding-top:22px}.card.grow{flex:1;display:flex;flex-direction:column}.card.grow .desc{flex:1}
+  .ck{display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;font-weight:bold;font-size:12px}
+  .ck.one{grid-template-columns:1fr}
+  .ck label{display:flex;align-items:center;gap:6px}
+  .bx{width:14px;height:14px;border:1.8px solid #0a2a66;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;line-height:1;flex:none}
+  .pat{display:grid;grid-template-columns:repeat(3,22px);gap:6px 14px;justify-content:center;border:1.5px solid #f2b705;border-radius:8px;padding:8px;background:#fff;margin-top:3px}
+  .pat i{width:14px;height:14px;border:1.6px solid #0a2a66;border-radius:50%;display:block}
+  .note{font-size:9.5px;font-weight:bold;line-height:1.5;margin-top:4px}
+  .desc{min-height:62px;font-size:12px;padding:2px 6px;background:repeating-linear-gradient(transparent 0 20px,#0a2a66 20px 21px);line-height:21px}
+  .terms{margin:0;padding:0;list-style:none;font-size:10.4px;font-weight:bold;line-height:1.5;counter-reset:t}
+  .terms li{display:flex;gap:7px;align-items:flex-start;margin:2px 0;counter-increment:t}
+  .terms li:before{content:counter(t);flex:none;width:19px;height:19px;border-radius:50%;background:#1f6fd6;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;margin-top:1px}
+  .amt{display:inline-block;min-width:60px;border:1.3px solid #0a2a66;border-radius:8px;height:17px;vertical-align:middle;padding:0 6px;text-align:center}
+  .sig .f{min-height:34px}
+  .sig h3{margin:0 0 4px;font-size:13px}
+  .ft{margin:auto -7mm 0;background:linear-gradient(180deg,#14418f,#082256);color:#fff;border-radius:18px 18px 0 0;padding:12px calc(7mm + 16px);display:flex;align-items:center;gap:14px}
+  .ft .tx{flex:1;display:flex;flex-direction:column;gap:7px;font-weight:bold;font-size:13px}
+  .ft .tx div{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .ft .ph{direction:ltr;font-size:14px}
+  .ft .ic{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#fff;color:#0a2a66;align-items:center;justify-content:center;font-size:11px;margin-inline-end:6px}
+  .ft img{width:26mm;height:26mm;background:#fff;padding:2px;border-radius:6px;image-rendering:pixelated}`
+
 export function printRepairReceipt(d: RepairDoc) {
+  const e = escapeHtml
+  const f = (v: string | null | undefined) => `<span class="f">${v ? e(v) : '&nbsp;'}</span>`
+  const acc = d.accessories ?? ''
+  const ACC: [string, string][] = [['الشاحن', 'شاحن'], ['الكفر', 'كفر'], ['كابل البيانات', 'كابل'], ['شريحة الاتصال', 'شريحة'], ['السماعة', 'سماع'], ['أخرى', '']]
+  const hit = ACC.slice(0, 5).map(([, k]) => acc.includes(k))
+  const other = acc && !hit.some(Boolean) ? acc : ''
+  const box = (on: boolean) => `<span class="bx">${on ? '✓' : ''}</span>`
+  const accHtml = ACC.map(([label], i) => i < 5
+    ? `<label>${box(hit[i])}${label}</label>`
+    : `<label>${box(!!other)}${label}: <span class="f" style="min-width:60px">${other ? e(other) : '&nbsp;'}</span></label>`).join('')
+  const day = formatCairo(d.received_at).split(/[،,]/)[0]
+  const due = d.due_at ? formatCairo(d.due_at).split(/[،,]/)[0] : ''
+  const serial = [d.serial, d.imei1].filter(Boolean).join(' / ')
+  const warranty = d.warranty_days || 14
+  const qr = `<img src="${QR}" alt="QR">`
   printDocument(`إيصال صيانة ${d.number}`, `
-    <h1>إيصال استلام جهاز للصيانة <bdi>${escapeHtml(d.number)}</bdi></h1>
-    <p class="muted">${escapeHtml(formatCairo(d.received_at))}</p>
-    <table>
-      ${row('العميل', `${d.customer_name}${d.customer_phone ? ` - ${d.customer_phone}` : ''}`)}
-      ${row('الجهاز', d.device_model)}
-      ${d.serial ? row('السيريال', d.serial) : ''}${d.imei1 ? row('IMEI', d.imei1) : ''}
-      ${row('الشكوى', d.complaint)}
-      ${row('حالة الاستلام', d.intake_condition)}
-      ${d.accessories ? row('الملحقات', d.accessories) : ''}
-      ${d.due_at ? row('موعد التسليم المتوقع', formatCairo(d.due_at)) : ''}
-      ${d.quote_total != null && toMinor(d.quote_total) > 0 ? row('قيمة الصيانة', money(d.quote_total)) : ''}
-      ${d.warranty_days ? row('ضمان الصيانة (يوم)', String(d.warranty_days)) : ''}
-    </table>
-    <div class="sign"><span>توقيع العميل: ____________</span><span>توقيع الموظف: ____________</span></div>`, { footer: 'repair' })
+  <div class="pg">
+    <div class="hd">
+      <img class="logo" src="${LOGO}" alt="Phone Store">
+      <div class="t">إيصال استلام جهاز صيانة</div>
+    </div>
+    <div class="no"><b>رقم الإيصال</b><span>${e(d.number)}</span></div>
+    <div class="ln">
+      <div>تاريخ الاستلام: ${f(day)}</div><div>تاريخ التسليم: ${f(due)}</div>
+      <div>اسم العميل: ${f(d.customer_name)}</div><div>تليفون العميل: ${f(d.customer_phone)}</div>
+      <div>ماركة الجهاز: ${f('')}</div><div>الرقم المسلسل: ${f(serial)}</div>
+    </div>
+    <div class="row">
+      <div class="card"><h3>بيانات العميل</h3>
+        <div class="ln1">اسم العميل: ${f(d.customer_name)}</div>
+        <div class="ln1">رقم الهاتف: ${f(d.customer_phone)}</div>
+        <div class="ln1">وسيلة تواصل أخرى: ${f('')}</div></div>
+      <div class="card"><h3>بيانات الجهاز</h3>
+        <div class="ln1">الموديل: ${f(d.device_model)}</div>
+        <div class="ln1">السعة / الإصدار: ${f('')}</div>
+        <div class="ln1">اللون: ${f('')}</div></div>
+    </div>
+    <div class="card wide grow"><h3>وصف العطل</h3>
+      <div class="desc">${e(d.complaint)}${d.intake_condition ? ` — حالة الاستلام: ${e(d.intake_condition)}` : ''}</div></div>
+    <div class="row">
+      <div class="card y"><h3>تسليم كلمة المرور</h3>
+        <div class="row" style="gap:8px;align-items:flex-start">
+          <div>
+            <label class="ln1" style="gap:6px">${box(false)}تم تسليم كلمة المرور الخاصة بالجهاز</label>
+            <div class="ln1">كلمة المرور: ${f('')}</div>
+            <div class="note">ملاحظة: تستخدم كلمة المرور فقط لأغراض الصيانة والفحص الفني، ونحافظ على سرية كلمة لبيانات العميل.</div>
+          </div>
+          <div style="flex:none;text-align:center;font-weight:bold;font-size:10.5px">نمط فتح الشاشة (Pattern)<div class="pat">${'<i></i>'.repeat(9)}</div></div>
+        </div></div>
+      <div class="card"><h3>الإكسسوارات المستلمة مع الجهاز</h3><div class="ck">${accHtml}</div></div>
+    </div>
+    <div class="row">
+      <div class="card"><h3>تقرير الفحص الفني</h3><div class="ck one">
+        <label>${box(false)}تم إصلاح العطل الموضح بالجهاز ويعمل بحالة جيدة.</label>
+        <label>${box(false)}لم يتم إصلاح العطل للأسباب التالية: ${f('')}</label>
+        <label>${box(false)}ملاحظة مسؤول الإصلاح: ${f('')}</label>
+        <label>مسؤول الإصلاح: ${f('')} تاريخ الإصلاح: ${f('')}</label></div></div>
+      <div class="card"><h3>حالة الصيانة</h3><div class="ck one">
+        <label>${box(false)}قيد الفحص</label><label>${box(false)}قيد الإصلاح</label>
+        <label>${box(false)}تم الإصلاح</label><label>${box(false)}جاهز للتسليم</label></div>
+        ${d.quote_total != null && toMinor(d.quote_total) > 0 ? `<div class="ln1" style="margin-top:6px">قيمة الصيانة: ${f(money(d.quote_total))}</div>` : ''}</div>
+    </div>
+    <div class="card wide"><h3>شروط الضمان</h3>
+      <ol class="terms">
+        <li><span>يتم الإصلاح دون الرجوع للعميل إذا كانت التكلفة لا تتعدى <span class="amt"></span> جنيه.</span></li>
+        <li><span>يتم استلام الجهاز بدون البطارية أو الشاحن أو الشريحة أو كارت الذاكرة.</span></li>
+        <li><span>نحن غير مسؤولين عن فقدان البيانات الموجودة على الجهاز، لذا يجب أن تتم عملية الصيانة مع الحفاظ على خصوصية البيانات في حالة إتاحة الجهاز لأي SOFTWARE.</span></li>
+        <li><span>لا يتم استرجاع الجهاز أو تعويضه في حالة فقدان أي إكسسوار صادر من مركز الصيانة.</span></li>
+        <li><span>إذا لم يستلم العميل الجهاز خلال 30 يومًا من تاريخ الاستلام يعتبر الإيصال لاغيًا بعد هذه المدة.</span></li>
+        <li><span>يحق للمركز الرجوع لجهاز الصيانة خلال ${warranty} يومًا من تاريخ الاستلام في حالة وجود أي شكوى في قطع الغيار أو الإصلاح الذي تم بالجهاز الخاص به.</span></li>
+        <li><span>يقر العميل أنه اطلع بعناية على الشروط أعلاه ويوافق على ما ورد به.</span></li>
+      </ol></div>
+    <div class="row sig">
+      <div class="card"><h3>توقيع مسؤول الاستلام</h3>${f('')}</div>
+      <div class="card"><h3>توقيع العميل</h3>${f('')}</div>
+    </div>
+    <div class="ft">
+      <div class="tx">
+        <div><span><span class="ic">⌖</span><span dir="ltr">${e(STORE_ADDRESS)}</span></span><span><span class="ic">f</span>Phone Store</span></div>
+        <div class="ph"><span><span class="ic">☎</span>${STORE_PHONES[0]}</span><span>${STORE_PHONES[1]}</span><span>${SUPPORT_PHONE}</span></div>
+      </div>
+      ${qr}
+    </div>
+  </div>`, { footer: 'repair', branded: REPAIR_CSS, paper: 'A4', kind: 'doc' })
 }
 
 export type TradeDoc = {

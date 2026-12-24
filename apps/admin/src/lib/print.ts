@@ -67,8 +67,12 @@ export function printDocument(title: string, bodyHtml: string, opts: { footer?: 
       const target = printerFor(kind, cfg)
       // With the bridge running, the right USB printer becomes the default first; Chrome's --kiosk-printing then prints with no dialog.
       if (target) await selectPrinter(target)
-      // Logo and QR must be loaded before the page goes to the printer.
-      await Promise.all(Array.from(doc.images).map((im) => im.complete ? null : new Promise((r) => { im.onload = im.onerror = () => r(null) })))
+      // Logo and QR must be loaded AND decoded before the page goes to the printer, or Chrome prints them blank.
+      await Promise.all(Array.from(doc.images).map(async (im) => {
+        if (!im.complete) await new Promise((r) => { im.onload = im.onerror = () => r(null) })
+        try { await im.decode() } catch { /* a broken image just prints as broken */ }
+      }))
+      await new Promise((r) => setTimeout(r, 150))
       frame.contentWindow?.focus(); frame.contentWindow?.print(); setTimeout(() => frame.remove(), 2000)
       if (opts.footer === 'sale' && cfg.openDrawer) void kickDrawer()
       resolve()
