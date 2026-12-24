@@ -166,7 +166,7 @@ export default function RepairMoney({ order, onChanged }: { order: RepairDetail;
           )}
           <Field label="طريقة الدفع"><select className={inputCls} value={method} onChange={(e) => setMethod(e.target.value as keyof typeof PAY_METHOD)}>
             {Object.entries(PAY_METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-          {method !== 'cash' && <Field label="الحساب"><AccountSelect value={account} onChange={setAccount} /></Field>}
+          {method !== 'cash' && <Field label="الحساب"><AccountSelect method={method} value={account} onChange={setAccount} /></Field>}
           <Field label={refund ? 'المبلغ المردود' : 'المبلغ'}>
             <input className={inputCls} dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
               placeholder={refund ? '' : fromMinor(remaining)} /></Field>

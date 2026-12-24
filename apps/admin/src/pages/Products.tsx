@@ -10,10 +10,11 @@ import { State } from '../components/State'
 import CategoryManager from '../components/CategoryManager'
 import CatalogImport from '../components/CatalogImport'
 import {
-  TRACKING_AR, LABEL_SIZES, printLabels, printPriceList, useCategoryFields, useUnits,
+  TRACKING_AR, LABEL_SIZES, groupLabelsBySize, labelPrice, printLabelGroups, printPriceList, useCategoryFields, useUnits,
   type CategoryField, type LabelSize,
 } from '../lib/catalog'
 import { downloadCsv } from '../lib/repairs'
+import { useBarcodeScanner } from '../lib/scanner'
 
 type VRow = {
   id?: string
@@ -84,6 +85,7 @@ export default function Products() {
   const [barcodeBusy, setBarcodeBusy] = useState<number | null>(null)
 
   const [search, setSearch] = useState('')
+  useBarcodeScanner((code) => setSearch(code)) // scan anywhere on the page to find that product
   const [cat, setCat] = useState('')
   const [editing, setEditing] = useState<Form | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -225,13 +227,15 @@ export default function Products() {
         ...(canCost ? [costs.data?.get(v.id) ?? ''] : []), v.reorder_level, v.warranty_months, stock.data?.get(v.id) ?? 0])))
   }
   function labelsForSelection() {
+    const sizeOf = new Map((cats.data ?? []).map((c) => [c.id, c.label_size]))
     const items = rows.flatMap((p) => p.variants.filter((v) => v.barcode && v.is_active).map((v) => ({
-      name: p.name, detail: [v.color, v.storage].filter(Boolean).join(' / '), price: formatEGP(toMinor(v.price)), barcode: v.barcode as string,
+      name: p.name, detail: [v.color, v.storage].filter(Boolean).join(' / '), price: labelPrice(v.price), barcode: v.barcode as string,
       copies: Math.max(1, Math.min(stock.data?.get(v.id) ?? 1, 20)),
+      size: p.category_id ? sizeOf.get(p.category_id) : null, // the category's own size, else the page's
     })))
     if (items.length === 0) return alert('لا توجد أصناف بباركود في القائمة الحالية. اضغط «توليد» في المنتج لإنشاء باركود.')
     if (items.length > 300 && !confirm(`سيتم طباعة ${items.length} نوع. متأكد؟`)) return
-    printLabels(items, labelSize)
+    void printLabelGroups(groupLabelsBySize(items, labelSize))
   }
   async function genBarcode(i: number) {
     setBarcodeBusy(i); setFormError(null)

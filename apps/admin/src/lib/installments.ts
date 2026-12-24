@@ -18,7 +18,7 @@ export const PERIOD = { week: 'أسبوعي', month: 'شهري' } as const
 export const PLAN_STATUS = { active: 'جارية', done: 'مكتملة', cancelled: 'ملغاة' } as const
 export const PLAN_TONE = { active: 'info', done: 'ok', cancelled: 'danger' } as const
 export const INST_STATUS = { due: 'مستحق', partial: 'مدفوع جزئيًا', paid: 'مدفوع', cancelled: 'ملغي' } as const
-export const PAY_METHODS = { cash: 'نقدي', card: 'فيزا', transfer: 'تحويل', wallet: 'محفظة' } as const
+export const PAY_METHODS = { cash: 'نقدي', card: 'فيزا', transfer: 'تحويل / InstaPay', wallet: 'محفظة' } as const
 export type PayMethod = keyof typeof PAY_METHODS
 
 export type InstallmentRow = {

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
-import { escapeHtml, printDocument } from './print'
+import { escapeHtml, getPrintStoreName, printDocument } from './print'
 
 export const FIELD_KIND = { short: 'نص قصير', long: 'نص طويل', number: 'رقم', yesno: 'نعم / لا', list: 'قائمة اختيارات' } as const
 export type FieldKind = keyof typeof FIELD_KIND
@@ -112,27 +112,111 @@ export function ean13Svg(code: string, height = 34) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${bits.length} ${height}" preserveAspectRatio="none" style="width:100%;height:${height * 0.6}px" shape-rendering="crispEdges">${rects}</svg>`
 }
 
+// ---------- Code 128 bars (any code that is not EAN-13: short numeric codes, SKUs) ----------
+// Bar/space widths of the 107 symbols (0-102 data, 103-105 start A/B/C, 106 stop).
+const C128 = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 ' +
+  '221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 ' +
+  '231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 ' +
+  '431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 ' +
+  '114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 ' +
+  '211214 211232 2331112').split(' ')
+
+/** Symbol values for a code: Set C (digit pairs) for numeric codes, Set B otherwise. Null if it cannot be encoded. */
+export function code128Values(code: string): number[] | null {
+  if (!code || code.length > 40 || !/^[\x20-\x7e]+$/.test(code)) return null
+  const v: number[] = []
+  if (/^[0-9]{4,}$/.test(code)) {
+    let i = 0
+    if (code.length % 2 === 1) { v.push(104, code.charCodeAt(0) - 32, 99); i = 1 } else v.push(105)
+    for (; i < code.length; i += 2) v.push(Number(code.slice(i, i + 2)))
+  } else {
+    v.push(104)
+    for (const ch of code) v.push(ch.charCodeAt(0) - 32)
+  }
+  let sum = v[0]
+  for (let i = 1; i < v.length; i++) sum += v[i] * i
+  v.push(sum % 103, 106)
+  return v
+}
+
+/** Code 128 as a module string ("1" bar, "0" space), without quiet zones. */
+export function code128Bits(code: string): string | null {
+  const v = code128Values(code)
+  if (!v) return null
+  return v.map((s) => [...C128[s]].map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w))).join('')).join('')
+}
+
+function barsSvg(bits: string, heightMm: number) {
+  const quiet = 10 // modules of white on each side so scanners can find the edges
+  let rects = ''
+  for (let i = 0; i < bits.length; i++) if (bits[i] === '1') rects += `<rect x="${i + quiet}" y="0" width="1" height="10"/>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${bits.length + quiet * 2} 10" preserveAspectRatio="none" style="display:block;width:100%;height:${heightMm}mm" shape-rendering="crispEdges">${rects}</svg>`
+}
+
+function ean13Bits(code: string) {
+  const p = PARITY[Number(code[0])]
+  let bits = '101'
+  for (let i = 1; i <= 6; i++) bits += (p[i - 1] === 'L' ? L : G)[Number(code[i])]
+  bits += '01010'
+  for (let i = 7; i <= 12; i++) bits += R[Number(code[i])]
+  return bits + '101'
+}
+
+/** Bars for any code: EAN-13 when it is a valid EAN-13, Code 128 otherwise. Empty string if it cannot be drawn. */
+export function barcodeSvg(code: string, heightMm: number) {
+  const bits = isEan13(code) ? ean13Bits(code) : code128Bits(code)
+  return bits ? barsSvg(bits, heightMm) : ''
+}
+
+/** Price text for a label: Latin digits (the printer font has no Arabic-Indic digits, they print as diamonds). */
+export const labelPrice = (v: string | number) => `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} EGP`
+
 export type LabelItem = { name: string; detail: string; price: string; barcode: string; copies: number }
 export const LABEL_SIZES = { '50x28': [50, 28], '58x40': [58, 40], '50x40': [50, 40], '38x25': [38, 25] } as const
 export type LabelSize = keyof typeof LABEL_SIZES
+export const isLabelSize = (s: unknown): s is LabelSize => typeof s === 'string' && s in LABEL_SIZES
 
-/** One label per copy; the browser print dialog picks the printer and paper. */
-export function printLabels(items: LabelItem[], size: LabelSize) {
+/** Splits labels into one group per paper size: the item's own size, else the fallback. Keeps first-seen order. */
+export function groupLabelsBySize<T extends { size?: string | null }>(items: T[], fallback: LabelSize) {
+  const groups = new Map<LabelSize, T[]>()
+  for (const it of items) {
+    const size = isLabelSize(it.size) ? it.size : fallback
+    groups.set(size, [...(groups.get(size) ?? []), it])
+  }
+  return [...groups].map(([size, list]) => ({ size, items: list }))
+}
+
+/** One print job per paper size; between jobs the user is asked to load the next label roll. */
+export async function printLabelGroups(groups: { size: LabelSize; items: LabelItem[] }[]) {
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i]
+    if (i > 0 && !confirm(`جهّز ورق الملصقات مقاس ${g.size} مم ثم اضغط موافق للطباعة (${g.items.length} صنف).`)) return
+    await printLabels(g.items, g.size)
+  }
+}
+
+/**
+ * One label per copy; the browser print dialog picks the printer and paper.
+ * Layout: store name, price and code on one row, the bars, then the item name.
+ */
+export function printLabels(items: LabelItem[], size: LabelSize, storeName = getPrintStoreName()): Promise<void> {
   const [w, h] = LABEL_SIZES[size]
+  const barMm = Math.round(h * 0.36 * 10) / 10
   const html = items.flatMap((it) => Array.from({ length: Math.max(1, it.copies) }, () => `
     <div class="lb" style="width:${w}mm;height:${h}mm">
-      <div class="nm">${escapeHtml(it.name)}</div>
-      ${it.detail ? `<div class="dt">${escapeHtml(it.detail)}</div>` : ''}
-      ${isEan13(it.barcode) ? ean13Svg(it.barcode) : ''}
-      <div class="bc">${escapeHtml(it.barcode)}</div>
-      <div class="pr">${escapeHtml(it.price)}</div>
+      ${storeName ? `<div class="st">${escapeHtml(storeName)}</div>` : ''}
+      <div class="rw"><span class="pr">${escapeHtml(it.price)}</span><span class="bc">${escapeHtml(it.barcode)}</span></div>
+      ${barcodeSvg(it.barcode, barMm)}
+      <div class="nm" dir="auto">${escapeHtml([it.name, it.detail].filter(Boolean).join(' - '))}</div>
     </div>`)).join('')
-  printDocument('ملصقات الباركود', `<style>
+  return printDocument('ملصقات الباركود', `<style>
     @page{size:${w}mm ${h}mm;margin:0} body{margin:0}
     .lb{box-sizing:border-box;padding:1.5mm 2mm;overflow:hidden;page-break-after:always;text-align:center;font-family:Tahoma,Arial,sans-serif}
-    .nm{font-size:9px;font-weight:bold;line-height:1.15;max-height:2.4em;overflow:hidden}.dt{font-size:7px;color:#444}
-    .bc{font-size:8px;direction:ltr;letter-spacing:1px}.pr{font-size:12px;font-weight:bold}
-  </style>${html}`)
+    .st{font-size:9px;font-weight:bold;letter-spacing:.5px;line-height:1.2}
+    .rw{display:flex;justify-content:space-between;align-items:baseline;direction:ltr;margin:.5mm 0 1mm}
+    .pr{font-size:12px;font-weight:bold}.bc{font-size:9px;letter-spacing:1px}
+    .nm{font-size:8px;line-height:1.2;max-height:2.4em;overflow:hidden;margin-top:1mm}
+  </style>${html}`, { kind: 'label' })
 }
 
 export function printPriceList(rows: { name: string; detail: string; sku: string; price: string }[]) {

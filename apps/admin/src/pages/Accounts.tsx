@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthProvider'
 import ApproverPin from '../components/ApproverPin'
 import { State } from '../components/State'
 import { Button, Card, Chip, ErrorText, Field, inputCls, Modal, PageHeader } from '../components/ui'
-import { ACCOUNT_KIND, CONTROL_KIND, useAccounts, type AccountKind, type ControlRow, type MoneyAccount, type ShiftAlert } from '../lib/accounts'
+import { ACCOUNT_KIND, CONTROL_KIND, isInstapay, useAccounts, type AccountKind, type ControlRow, type MoneyAccount, type ShiftAlert } from '../lib/accounts'
 import { DRAWER_HINT, useDrawerBalances, type DrawerCode } from '../lib/drawers'
 import { formatEGP, fromMinor, toMinor } from '../lib/money'
 import { downloadCsv } from '../lib/repairs'
@@ -12,7 +12,7 @@ import { supabase } from '../lib/supabase'
 import { formatCairo } from '../lib/time'
 
 type Dlg =
-  | { type: 'account'; acc: MoneyAccount | null }
+  | { type: 'account'; acc: MoneyAccount | null; name?: string }
   | { type: 'balance'; acc: MoneyAccount }
   | { type: 'transfer' }
   | { type: 'cash' }
@@ -72,6 +72,7 @@ export default function Accounts() {
         actions={boss && <>
           <Button onClick={() => setDlg({ type: 'cash' })}>إضافة / سحب نقدية</Button>
           <Button disabled={list.filter((a) => a.is_active).length < 2} onClick={() => setDlg({ type: 'transfer' })}>تحويل بين الحسابات</Button>
+          {!list.some(isInstapay) && <Button onClick={() => setDlg({ type: 'account', acc: null, name: 'InstaPay' })}>+ حساب InstaPay</Button>}
           <Button variant="primary" onClick={() => setDlg({ type: 'account', acc: null })}>+ حساب جديد</Button>
         </>} />
 
@@ -156,7 +157,7 @@ export default function Accounts() {
         </Card>}
       </>}
 
-      {dlg?.type === 'account' && <AccountForm acc={dlg.acc} onClose={() => setDlg(null)} onDone={done} />}
+      {dlg?.type === 'account' && <AccountForm acc={dlg.acc} presetName={dlg.name} onClose={() => setDlg(null)} onDone={done} />}
       {dlg?.type === 'balance' && <BalanceForm acc={dlg.acc} onClose={() => setDlg(null)} onDone={done} />}
       {dlg?.type === 'transfer' && <TransferForm accounts={list.filter((a) => a.is_active)} onClose={() => setDlg(null)} onDone={done} />}
       {dlg?.type === 'cash' && <CashMoveForm onClose={() => setDlg(null)} onDone={done} />}
@@ -182,9 +183,9 @@ function Limit({ label, used, limit }: { label: string; used: number | string; l
 type FormProps = { onClose: () => void; onDone: () => void }
 const needsPin = (e: unknown) => /override required/i.test((e as { message?: string })?.message ?? '')
 
-function AccountForm({ acc, onClose, onDone }: FormProps & { acc: MoneyAccount | null }) {
+function AccountForm({ acc, presetName, onClose, onDone }: FormProps & { acc: MoneyAccount | null; presetName?: string }) {
   const [f, setF] = useState({
-    kind: (acc?.kind ?? 'wallet') as AccountKind, name: acc?.name ?? '', number: acc?.number ?? '',
+    kind: (acc?.kind ?? 'wallet') as AccountKind, name: acc?.name ?? presetName ?? '', number: acc?.number ?? '',
     daily: acc?.daily_limit != null ? String(acc.daily_limit) : '', monthly: acc?.monthly_limit != null ? String(acc.monthly_limit) : '',
     min: acc ? String(acc.min_balance) : '0', active: acc?.is_active ?? true,
   })

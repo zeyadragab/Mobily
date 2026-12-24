@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthProvider'
 import { State } from '../components/State'
 import { Button, Card, ErrorText, Field, inputCls, PageHeader } from '../components/ui'
+import { PrinterSetup } from '../components/PrinterSetup'
 import { printDocument, setPrintStore } from '../lib/print'
 import { FOOTERS, LABELS, MODULES, PAPERS, useStoreSettings, type FooterKey, type ModuleKey, type StoreSettings } from '../lib/store'
 import { supabase } from '../lib/supabase'
@@ -92,6 +93,7 @@ export default function Settings() {
               <Button onClick={() => { void save.mutateAsync().then(() => printDocument('تجربة طباعة', '<h1>تجربة طباعة</h1><p class="muted">لو البيانات والمقاس مظبوطين يبقى الإعدادات تمام.</p><table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th></tr><tr><td>صنف تجربة</td><td>1</td><td>100.00</td></tr></table><p class="total">الإجمالي: 100.00 جنيه</p>', { footer: 'sale' })).catch(() => undefined) }}>حفظ وطباعة تجربة</Button>
             </div>
           </Card>
+          <PrinterSetup />
           <Card className="grid gap-3 p-5 sm:grid-cols-2">
             <h2 className="font-semibold sm:col-span-2">النص أسفل كل مستند</h2>
             {(Object.keys(FOOTERS) as FooterKey[]).map((k) => (

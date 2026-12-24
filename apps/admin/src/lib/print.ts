@@ -1,3 +1,5 @@
+import { getPrinterConfig, kickDrawer, printerFor, selectPrinter, type PrintKind } from './printers'
+
 export const escapeHtml = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
 
@@ -11,6 +13,7 @@ export type PrintFooter = 'sale' | 'return' | 'repair' | 'installment' | 'wallet
 let store: PrintStore | null = null
 /** Set once by useStoreSettings (lib/store.ts). Until then documents print without the store header. */
 export function setPrintStore(s: PrintStore) { store = s }
+export const getPrintStoreName = () => store?.store_name ?? ''
 
 const PAGE: Record<string, { size: string; margin: string; narrow: boolean }> = {
   '58mm': { size: '58mm auto', margin: '3mm', narrow: true },
@@ -25,13 +28,13 @@ const PAGE: Record<string, { size: string; margin: string; narrow: boolean }> = 
  * of the given document type at the bottom, only when `opts.footer` is given (receipts and invoices).
  * Without it the document prints plain on A4 as before (labels, lists, reports). `opts.paper` forces a size.
  */
-export function printDocument(title: string, bodyHtml: string, opts: { footer?: PrintFooter; paper?: string } = {}) {
+export function printDocument(title: string, bodyHtml: string, opts: { footer?: PrintFooter; paper?: string; kind?: PrintKind } = {}): Promise<void> {
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;inset-inline-end:0;bottom:0;width:0;height:0;border:0'
   document.body.appendChild(frame)
   const doc = frame.contentDocument
-  if (!doc) { frame.remove(); return }
+  if (!doc) { frame.remove(); return Promise.resolve() }
   const receipt = !!opts.footer
   const page = PAGE[opts.paper ?? (receipt ? store?.paper : undefined) ?? 'A4'] ?? PAGE.A4
   const head = receipt && store?.store_name
@@ -54,7 +57,44 @@ export function printDocument(title: string, bodyHtml: string, opts: { footer?: 
   .foot{text-align:center;border-top:1px dashed #999;margin-top:10px;padding-top:6px;font-size:${page.narrow ? '10px' : '12px'};color:#333;white-space:pre-wrap}
 </style></head><body>${head}${bodyHtml}${foot}</body></html>`)
   doc.close()
-  const go = () => { frame.contentWindow?.focus(); frame.contentWindow?.print(); setTimeout(() => frame.remove(), 2000) }
-  if (doc.readyState === 'complete') go()
-  else frame.onload = go
+  const kind: PrintKind = opts.kind ?? (receipt ? 'receipt' : 'doc')
+  const cfg = getPrinterConfig()
+  if (cfg.simulate) { frame.remove(); return showSimulatedPaper(title, kind, printerFor(kind, cfg), page.size, doc.documentElement.outerHTML, opts.footer === 'sale' && cfg.openDrawer) }
+  // Resolves once the print dialog is closed (print() blocks until then), so several jobs can run one after another.
+  return new Promise<void>((resolve) => {
+    const go = async () => {
+      const target = printerFor(kind, cfg)
+      // With the bridge running, the right USB printer becomes the default first; Chrome's --kiosk-printing then prints with no dialog.
+      if (target) await selectPrinter(target)
+      frame.contentWindow?.focus(); frame.contentWindow?.print(); setTimeout(() => frame.remove(), 2000)
+      if (opts.footer === 'sale' && cfg.openDrawer) void kickDrawer()
+      resolve()
+    }
+    if (doc.readyState === 'complete') void go()
+    else frame.onload = () => void go()
+  })
+}
+
+/** Store simulation: shows the paper on screen as the target printer would receive it, and logs the job. */
+export type SimJob = { at: string; title: string; kind: PrintKind; printer: string; drawer: boolean }
+export const simulatedJobs: SimJob[] = []
+function showSimulatedPaper(title: string, kind: PrintKind, printer: string, size: string, html: string, drawer: boolean): Promise<void> {
+  simulatedJobs.unshift({ at: new Date().toLocaleTimeString('en-GB'), title, kind, printer: printer || 'A4 (dialog)', drawer })
+  const width = size.startsWith('58') ? 220 : size.startsWith('80') ? 302 : size.startsWith('A5') ? 560 : 794
+  const w = kind === 'label' ? 260 : width
+  return new Promise<void>((resolve) => {
+    const o = document.createElement('div')
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'محاكاة الطباعة')
+    o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;padding:16px;gap:8px;overflow:auto'
+    const bar = document.createElement('div')
+    bar.style.cssText = 'color:#fff;font:13px Tahoma,Arial;display:flex;gap:12px;align-items:center'
+    bar.textContent = `${printer || 'طابعة المتصفح'} — ${title}${drawer ? ' — فتح الدرج' : ''}`
+    const close = document.createElement('button')
+    close.textContent = 'إغلاق'; close.style.cssText = 'padding:4px 12px;border-radius:8px;border:0;cursor:pointer'
+    bar.appendChild(close)
+    const paper = document.createElement('iframe')
+    paper.srcdoc = html; paper.style.cssText = `width:${w}px;min-height:70vh;flex:1;border:0;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.4)`
+    close.onclick = () => { o.remove(); resolve() }
+    o.append(bar, paper); document.body.appendChild(o)
+  })
 }

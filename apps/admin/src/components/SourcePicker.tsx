@@ -1,13 +1,14 @@
 import { useAuth } from '../auth/AuthProvider'
-import { useAccounts } from '../lib/accounts'
+import { useAccounts, useInstapayDefault } from '../lib/accounts'
 import { useDrawerBalances } from '../lib/drawers'
 import { formatEGP, toMinor } from '../lib/money'
 import { Field, inputCls } from './ui'
 
 /** Compact account select for a payment line (card / wallet / transfer). Empty = record only. */
-export function AccountSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function AccountSelect({ value, onChange, method }: { value: string; onChange: (id: string) => void; method?: string }) {
   const accounts = useAccounts()
   const list = (accounts.data ?? []).filter((a) => a.is_active)
+  useInstapayDefault(method, value, onChange, accounts.data ?? [])
   if (list.length === 0) return null
   return (
     <select aria-label="الحساب" className={`${inputCls} !w-48`} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -35,6 +36,7 @@ export default function SourcePicker({
   const boss = hasRole('owner', 'manager')
   const drawers = useDrawerBalances()
   const accounts = useAccounts(method !== 'cash')
+  useInstapayDefault(method, account, onAccount, accounts.data ?? [])
   if (method === 'cash') {
     return (
       <Field label="الدرج" className={className}>

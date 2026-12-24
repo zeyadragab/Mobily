@@ -43,6 +43,10 @@ const MobileTax = lazy(() => import('./pages/MobileTax'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Campaigns = lazy(() => import('./pages/Campaigns'))
+const FeatureDisabled = lazy(() => import('./pages/FeatureDisabled'))
+
+/** Flip to true to switch the WhatsApp campaigns page back on. */
+const WHATSAPP_CAMPAIGNS_ENABLED = false
 const Notifications = lazy(() => import('./pages/Notifications'))
 
 const PAGES: Record<string, React.ReactNode> = {
@@ -78,7 +82,7 @@ const PAGES: Record<string, React.ReactNode> = {
   '/mobile-tax': <MobileTax />,
   '/reports': <Reports />,
   '/settings': <Settings />,
-  '/campaigns': <Campaigns />,
+  '/campaigns': WHATSAPP_CAMPAIGNS_ENABLED ? <Campaigns /> : <FeatureDisabled title="حملات واتساب" />,
   '/notifications': <Notifications />,
 }
 

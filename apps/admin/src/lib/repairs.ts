@@ -97,7 +97,7 @@ export type RepairPayment = {
   method: 'cash' | 'card' | 'transfer' | 'wallet'; amount: number | string; note: string | null; created_at: string
 }
 export const PAYMENT_KIND = { deposit: 'عربون', payment: 'دفعة', refund: 'مردود' } as const
-export const PAY_METHOD = { cash: 'نقدي', card: 'فيزا', transfer: 'تحويل', wallet: 'محفظة' } as const
+export const PAY_METHOD = { cash: 'نقدي', card: 'فيزا', transfer: 'تحويل / InstaPay', wallet: 'محفظة' } as const
 export type RepairTemplate = {
   id: string; name: string; default_labor: number | string; default_warranty_days: number; notes: string | null; is_active: boolean
 }

@@ -65,8 +65,9 @@ export default function IdleLock() {
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="الشاشة مقفولة" className="fixed inset-0 z-[100] flex items-center justify-center bg-bg p-4">
-      <form onSubmit={unlock} className="w-full max-w-sm space-y-4 rounded-2xl border border-line/70 bg-surface p-6 shadow-window">
+    // Opaque on purpose: `bg-bg` / `bg-surface` are see-through glass, which let the locked app show behind the lock screen.
+    <div role="dialog" aria-modal="true" aria-label="الشاشة مقفولة" className="fixed inset-0 z-[100] flex items-center justify-center p-4" style={{ background: 'var(--wall)' }}>
+      <form onSubmit={unlock} className="w-full max-w-sm space-y-4 rounded-2xl border border-line/70 p-6 shadow-window" style={{ background: 'var(--glass-thick)', backdropFilter: 'blur(30px)' }}>
         <h1 className="text-xl font-bold">الشاشة مقفولة</h1>
         <p className="text-sm text-muted">اتقفلت لعدم الاستخدام. اكتب كلمة مرور حسابك للمتابعة، أو اخرج.</p>
         <p className="text-sm" dir="ltr">{email}</p>

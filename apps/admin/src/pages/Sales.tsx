@@ -18,6 +18,7 @@ import ApproverPin from '../components/ApproverPin'
 import { offerOpen, previewOffer, useOffers } from '../lib/offers'
 import { printSaleInvoice, saleWhatsApp } from '../lib/receipts'
 import { useStoreSettings } from '../lib/store'
+import { normalizeScan, useBarcodeScanner } from '../lib/scanner'
 
 type Invoice = {
   id: string
@@ -48,7 +49,7 @@ type Line = { variant_id: string; qty: number; serials?: string[]; price?: strin
 type Unc = { name: string; qty: string; price: string; cost: string; reason: string }
 const toMinorSafe = (v: string) => { try { return v ? toMinor(v) : 0 } catch { return 0 } }
 const lq = (l: Line) => (l.serials ? l.serials.length : l.qty)
-type Pay = { method: SaleMethod; amount: string; account?: string }
+type Pay = { method: SaleMethod; amount: string; account?: string; auto?: boolean }
 type Held = { id: string; label: string | null; customer_name: string | null; customer_phone: string | null; discount: number | string; notes: string | null; lines: Line[]; created_at: string }
 
 export default function Sales() {
@@ -248,8 +249,9 @@ function NewInvoice({ onClose, initial }: { onClose: () => void; initial: Held |
 
   const [lines, setLines] = useState<Line[]>(initial?.lines ?? [])
   const [find, setFind] = useState('')
+  const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [discount, setDiscount] = useState(initial && Number(initial.discount) > 0 ? String(initial.discount) : '')
-  const [pays, setPays] = useState<Pay[]>([{ method: 'cash', amount: '' }])
+  const [payRows, setPays] = useState<Pay[]>([{ method: 'cash', amount: '', auto: true }])
   const [customer, setCustomer] = useState({ name: initial?.customer_name ?? '', phone: initial?.customer_phone ?? '', notes: initial?.notes ?? '' })
   const [err, setErr] = useState<unknown>(null)
   const [priceMode, setPriceMode] = useState<'retail' | 'wholesale'>('retail')
@@ -280,10 +282,21 @@ function NewInvoice({ onClose, initial }: { onClose: () => void; initial: Held |
   const byId = new Map(catalog.map((c) => [c.id, c]))
 
   const results = useMemo(() => {
-    const s = find.trim().toLowerCase()
+    const s = normalizeScan(find).toLowerCase()
     if (!s) return []
-    return catalog.filter((c) => c.label.toLowerCase().includes(s) || c.sku.toLowerCase() === s || c.barcode === find.trim()).slice(0, 8)
+    return catalog.filter((c) => c.label.toLowerCase().includes(s) || c.sku.toLowerCase() === s || c.barcode === normalizeScan(find)).slice(0, 8)
   }, [find, catalog])
+
+  /** A scanned (or typed + Enter) code: exact barcode or SKU adds that item at once, with a visible result. */
+  function scanCode(raw: string) {
+    const code = normalizeScan(raw)
+    if (!code) return
+    const hit = catalog.find((c) => c.barcode === code || c.sku.toLowerCase() === code.toLowerCase())
+    if (!hit) { setScanMsg({ ok: false, text: `الكود ${code} غير مسجل في المنتجات.` }); setFind(''); return }
+    if (hit.stock <= 0) { setScanMsg({ ok: false, text: `تم التعرف على «${hit.label}» لكن رصيده في المخزون صفر، فلا يمكن بيعه. سجّل توريدًا له من صفحة التوريد أولًا.` }); setFind(''); return }
+    add(hit.id)
+    setScanMsg({ ok: true, text: `تمت إضافة ${hit.label}${hit.tracked ? ' — امسح الـ IMEI / السيريال للجهاز' : ''}` })
+  }
 
   function add(id: string) {
     const tracked = byId.get(id)?.tracked
@@ -294,6 +307,7 @@ function NewInvoice({ onClose, initial }: { onClose: () => void; initial: Held |
     )
     setFind('')
   }
+  useBarcodeScanner(scanCode)
 
   const listOf = (c: { price: number; wholesale: number | null }) => (priceMode === 'wholesale' && c.wholesale !== null ? c.wholesale : c.price)
   const unitOf = (l: Line) => {
@@ -312,6 +326,8 @@ function NewInvoice({ onClose, initial }: { onClose: () => void; initial: Held |
     ? previewOffer(chosenOffer, lines.map((l) => ({ variant_id: l.variant_id, qty: lq(l), unit: unitOf(l), category_id: byId.get(l.variant_id)?.cat ?? null })), subtotal)
     : 0
   const total = subtotal - Math.max(discMinor, 0) - offerDisc
+  // One untouched payment line is the whole invoice, so the cashier does not have to type or press «الباقي» for the usual single-method sale.
+  const pays: Pay[] = payRows.length === 1 && payRows[0].auto ? [{ ...payRows[0], amount: total > 0 ? fromMinor(total) : '' }] : payRows
   const paid = pays.reduce((s, p) => { try { return s + (p.amount ? toMinor(p.amount) : 0) } catch { return s } }, 0)
   const remaining = total - paid
   const limitPct = settings.data?.max_discount_pct ?? 5
@@ -407,8 +423,17 @@ function NewInvoice({ onClose, initial }: { onClose: () => void; initial: Held |
         <div className="relative">
           <Field label="ابحث عن صنف (اسم، SKU، أو امسح الباركود)">
             <input className={inputCls} dir="auto" autoFocus value={find} onChange={(e) => setFind(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && results[0]) { e.preventDefault(); add(results[0].id) } }} />
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                const code = normalizeScan(find)
+                const exact = catalog.some((c) => c.barcode === code || c.sku.toLowerCase() === code.toLowerCase())
+                if (exact) scanCode(code)
+                else if (results[0]) { add(results[0].id); setScanMsg(null) }
+                else if (code) scanCode(code)
+              }} />
           </Field>
+          {scanMsg && <p role="status" className={`mt-1 text-sm ${scanMsg.ok ? 'text-ok' : 'text-danger'}`}>{scanMsg.text}</p>}
           {results.length > 0 && (
             <ul className="absolute inset-x-0 z-10 mt-1 max-h-64 overflow-y-auto rounded-xl border border-line bg-surface shadow-lg">
               {results.map((r) => (
@@ -527,16 +552,16 @@ function NewInvoice({ onClose, initial }: { onClose: () => void; initial: Held |
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold">الدفع</h3>
-            <Button small onClick={() => setPays([...pays, { method: 'card', amount: '' }])}>+ طريقة دفع</Button>
+            <Button small onClick={() => setPays([...pays.map((p) => (p.auto ? { ...p, amount: '', auto: false } : p)), { method: 'card', amount: '' }])}>+ طريقة دفع</Button>
           </div>
           {pays.map((p, i) => (
             <div key={i} className="flex flex-wrap items-end gap-2">
               <select aria-label="طريقة الدفع" className={`${inputCls} !w-36`} value={p.method} onChange={(e) => setPays(pays.map((x, j) => (j === i ? { ...x, method: e.target.value as SaleMethod } : x)))}>
                 {Object.entries(SALE_METHOD_AR).map(([k, l]) => <option key={k} value={k} disabled={k === 'credit' && !cust}>{l}{k === 'credit' && !cust ? ' (اختر عميلًا)' : ''}</option>)}
               </select>
-              <input aria-label="المبلغ" className={`${inputCls} !w-40`} dir="ltr" inputMode="decimal" placeholder="المبلغ" value={p.amount} onChange={(e) => setPays(pays.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+              <input aria-label="المبلغ" className={`${inputCls} !w-40`} dir="ltr" inputMode="decimal" placeholder="المبلغ" value={p.amount} onChange={(e) => setPays(pays.map((x, j) => (j === i ? { ...x, amount: e.target.value, auto: false } : x)))} />
               {p.method !== 'cash' && p.method !== 'credit' && (
-                <AccountSelect value={p.account ?? ''} onChange={(id) => setPays(pays.map((x, j) => (j === i ? { ...x, account: id } : x)))} />
+                <AccountSelect method={p.method} value={p.account ?? ''} onChange={(id) => setPays(pays.map((x, j) => (j === i ? { ...x, account: id } : x)))} />
               )}
               {remaining > 0 && !p.amount && <Button small onClick={() => setPays(pays.map((x, j) => (j === i ? { ...x, amount: fromMinor(remaining) } : x)))}>الباقي {formatEGP(remaining)}</Button>}
               {pays.length > 1 && <Button small variant="danger" onClick={() => setPays(pays.filter((_, j) => j !== i))}>إزالة</Button>}

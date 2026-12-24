@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useCategories } from '../lib/data'
-import { FIELD_KIND, useCategoryFields, type FieldKind } from '../lib/catalog'
+import { FIELD_KIND, LABEL_SIZES, useCategoryFields, type FieldKind } from '../lib/catalog'
 import { Button, Chip, ErrorText, Field, inputCls, Modal } from './ui'
 
 /** Categories and the spec fields each one asks for on the product form (Volt calls these templates). */
@@ -87,6 +87,14 @@ export default function CategoryManager({ open, onClose }: { open: boolean; onCl
                   return r
                 })}>حذف</Button>
               </div>
+
+              <Field label="مقاس ملصق الباركود لهذا القسم">
+                <select className={`${inputCls} sm:!w-64`} value={current.label_size ?? ''}
+                  onChange={(e) => run.mutate(() => supabase.from('categories').update({ label_size: e.target.value || null }).eq('id', sel))}>
+                  <option value="">حسب المقاس المختار في صفحة المنتجات</option>
+                  {Object.keys(LABEL_SIZES).map((k) => <option key={k} value={k}>{k} مم</option>)}
+                </select>
+              </Field>
 
               <div>
                 <h3 className="mb-2 font-semibold">حقول المواصفات</h3>

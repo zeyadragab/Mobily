@@ -8,6 +8,7 @@ import { formatEGP, fromMinor, toMinor } from '../lib/money'
 import { cairoBusinessDate } from '../lib/time'
 import { Button, Card, ErrorText, Field, inputCls } from './ui'
 import SourcePicker from './SourcePicker'
+import { normalizeScan, useBarcodeScanner } from '../lib/scanner'
 
 type Line = { variant_id: string; label: string; tracked: boolean; qty: string; cost: string; serials: string; price: string; wholesale: string }
 
@@ -36,6 +37,7 @@ export default function SupplyWizard({ onDone }: { onDone: () => void }) {
   const [note, setNote] = useState('')
   const [lines, setLines] = useState<Line[]>([])
   const [search, setSearch] = useState('')
+  const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pricing, setPricing] = useState<'keep' | 'apply'>('keep')
   const [paid, setPaid] = useState('')
   const [method, setMethod] = useState<Method>('cash')
@@ -69,6 +71,30 @@ export default function SupplyWizard({ onDone }: { onDone: () => void }) {
     setLines([...lines, { variant_id: o.id, label: o.label, tracked: o.tracked, qty: '1', cost: costs.data?.get(o.id) ?? '', serials: '', price: o.price, wholesale: o.wholesale }])
     setSearch('')
   }
+  /** Scanned (or typed + Enter) barcode / SKU: adds the item at once; scanning it again adds one more unit. */
+  function scanCode(raw: string) {
+    const code = normalizeScan(raw)
+    if (!code) return
+    setSearch('')
+    for (const p of products.data ?? []) {
+      if (!p.is_active) continue
+      const v = p.variants.find((x) => x.is_active && (x.barcode === code || x.sku.toLowerCase() === code.toLowerCase()))
+      if (!v) continue
+      const label = variantLabel(p, v)
+      const tracked = p.tracking_mode !== 'none'
+      setLines((ls) => {
+        if (!ls.some((l) => l.variant_id === v.id)) {
+          return [...ls, { variant_id: v.id, label, tracked, qty: '1', cost: costs.data?.get(v.id) ?? '', serials: '', price: v.price, wholesale: v.wholesale_price ?? '' }]
+        }
+        return tracked ? ls : ls.map((l) => (l.variant_id === v.id ? { ...l, qty: String((parseInt(l.qty || '0', 10) || 0) + 1) } : l))
+      })
+      setScanMsg({ ok: true, text: tracked ? `تمت إضافة ${label} — اكتب سيريال / IMEI كل جهاز.` : `تمت إضافة ${label}` })
+      return
+    }
+    setScanMsg({ ok: false, text: `الكود ${code} غير مسجل في المنتجات.` })
+  }
+  useBarcodeScanner(scanCode, step === 2 && !done)
+
   const patch = (i: number, p: Partial<Line>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)))
 
   function validateStep(s: number) {
@@ -134,7 +160,7 @@ export default function SupplyWizard({ onDone }: { onDone: () => void }) {
 
       {step === 1 && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="المورد *">
+          <Field label="المورد *" hint={suppliers.isSuccess && suppliers.data.length === 0 ? 'لا يوجد موردون بعد. أضف مورّدًا من صفحة «الموردون» أولًا، أو لإدخال رصيد افتتاحي بدون مورد استخدم «تسوية مخزون» من صفحة المخزون.' : undefined}>
             <select className={inputCls} value={supplier} onChange={(e) => setSupplier(e.target.value)}>
               <option value="">اختر…</option>{suppliers.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
@@ -149,7 +175,17 @@ export default function SupplyWizard({ onDone }: { onDone: () => void }) {
       {step === 2 && (
         <div className="space-y-3">
           <div className="relative">
-            <input className={inputCls} placeholder="ابحث بالاسم أو SKU أو الباركود لإضافة صنف" aria-label="بحث عن صنف" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input className={inputCls} placeholder="ابحث بالاسم أو SKU أو الباركود لإضافة صنف" aria-label="بحث عن صنف" value={search} onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                const code = normalizeScan(search)
+                if (!code) return
+                const exact = (products.data ?? []).some((p) => p.is_active && p.variants.some((v) => v.is_active && (v.barcode === code || v.sku.toLowerCase() === code.toLowerCase())))
+                if (exact || options.length === 0) scanCode(code)
+                else add(options[0])
+              }} />
+            {scanMsg && <p role="status" className={`mt-1 text-sm ${scanMsg.ok ? 'text-ok' : 'text-danger'}`}>{scanMsg.text}</p>}
             {options.length > 0 && (
               <ul className="absolute z-10 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-window">
                 {options.map((o) => (

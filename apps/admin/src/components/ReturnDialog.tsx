@@ -153,7 +153,7 @@ export default function ReturnDialog({ inv, onClose }: { inv: ReturnableInvoice;
           {redMinor > 0 && <Field label="سبب الخصم *"><input className={inputCls} dir="auto" value={redReason} onChange={(e) => setRedReason(e.target.value)} /></Field>}
           {method !== 'cash' && (
             <Field label="يخرج من حساب" hint="اتركه فارغًا لتسجيل الرد فقط">
-              <AccountSelect value={account} onChange={setAccount} />
+              <AccountSelect method={method} value={account} onChange={setAccount} />
             </Field>
           )}
         </div>

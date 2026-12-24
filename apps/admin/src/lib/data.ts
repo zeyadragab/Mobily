@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
 
 export type Branch = { id: string; name: string }
-export type Category = { id: string; name: string }
+export type Category = { id: string; name: string; label_size: string | null }
 export type Variant = {
   id: string
   product_id: string
@@ -49,9 +49,9 @@ export function useCategories() {
   return useQuery({
     queryKey: ['categories'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('categories').select('id,name').order('sort_order')
+      const { data, error } = await supabase.from('categories').select('*').order('sort_order') // '*' so the list still loads before the label_size column (0043) exists
       if (error) throw error
-      return data as Category[]
+      return (data as (Category & { label_size?: string | null })[]).map((c) => ({ id: c.id, name: c.name, label_size: c.label_size ?? null }))
     },
   })
 }
@@ -128,7 +128,7 @@ export function useOpenSession(enabled = true) {
   })
 }
 
-export const METHOD_AR = { cash: 'نقدي', card: 'فيزا', transfer: 'تحويل', wallet: 'محفظة' } as const
+export const METHOD_AR = { cash: 'نقدي', card: 'فيزا', transfer: 'تحويل / InstaPay', wallet: 'محفظة' } as const
 export type Method = keyof typeof METHOD_AR
 /** Sales only: part of an invoice may stay on the customer's account. */
 export const SALE_METHOD_AR = { ...METHOD_AR, credit: 'آجل' } as const

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
 
@@ -16,6 +17,23 @@ export type MoneyAccount = {
   balance: number | string
   used_today: number | string
   used_month: number | string
+}
+
+/** InstaPay is recorded as method «transfer» into a wallet account named InstaPay (any spelling). */
+export const isInstapay = (a: { name: string }) => /insta\s*-?\s*pay|انستا\s*باي|إنستا\s*باي/i.test(a.name)
+
+/**
+ * Picks the InstaPay account by itself when the method becomes «transfer» and no account is chosen yet.
+ * Runs once per method change, so choosing «record only» afterwards sticks.
+ */
+export function useInstapayDefault(method: string | undefined, account: string, onAccount: (id: string) => void, list: MoneyAccount[]) {
+  const done = useRef(false)
+  useEffect(() => { if (method !== 'transfer') done.current = false }, [method])
+  useEffect(() => {
+    if (method !== 'transfer' || done.current || account) return
+    const hits = list.filter((a) => a.is_active && isInstapay(a))
+    if (hits.length === 1) { done.current = true; onAccount(hits[0].id) }
+  }, [method, account, list, onAccount])
 }
 
 export function useAccounts(enabled = true) {
