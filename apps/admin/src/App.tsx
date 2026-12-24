@@ -43,6 +43,7 @@ const Team = lazy(() => import('./pages/Team'))
 const MobileTax = lazy(() => import('./pages/MobileTax'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Settings = lazy(() => import('./pages/Settings'))
+const Backup = lazy(() => import('./pages/Backup'))
 const Campaigns = lazy(() => import('./pages/Campaigns'))
 const FeatureDisabled = lazy(() => import('./pages/FeatureDisabled'))
 
@@ -83,6 +84,7 @@ const PAGES: Record<string, React.ReactNode> = {
   '/mobile-tax': <MobileTax />,
   '/reports': <Reports />,
   '/settings': <Settings />,
+  '/backup': <Backup />,
   '/campaigns': WHATSAPP_CAMPAIGNS_ENABLED ? <Campaigns /> : <FeatureDisabled title="حملات واتساب" />,
   '/notifications': <Notifications />,
 }

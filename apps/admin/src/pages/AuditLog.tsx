@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '../auth/AuthProvider'
+import { Button, Card, ErrorText, Field, inputCls } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import { formatCairo } from '../lib/time'
 import { State } from '../components/State'
@@ -14,7 +16,102 @@ type Row = {
   reason: string | null
 }
 
+function PurgePanel({ entities, actions }: { entities: string[]; actions: string[] }) {
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [entity, setEntity] = useState('')
+  const [action, setAction] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [msg, setMsg] = useState('')
+  // dates are Cairo calendar days: [from 00:00, to+1 day 00:00)
+  const iso = (d: string, plus = 0) => {
+    if (!d) return null
+    const x = new Date(d + 'T00:00:00+02:00')
+    x.setDate(x.getDate() + plus)
+    return x.toISOString()
+  }
+  const args = () => ({ p_from: iso(from), p_to: iso(to, 1), p_entity: entity || null, p_action: action || null })
+  const hasFilter = Boolean(from || to || entity || action)
+
+  const preview = useQuery({
+    queryKey: ['audit-purge-preview', from, to, entity, action],
+    enabled: open && hasFilter,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('audit_purge_preview', args())
+      if (error) throw error
+      return data as number
+    },
+  })
+  const purge = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc('audit_purge', { ...args(), p_confirm: confirm })
+      if (error) throw error
+      return data as number
+    },
+    onSuccess: (n) => {
+      setMsg(`تم حذف ${n} سجل. تم تسجيل عملية الحذف نفسها في السجل ولا يمكن حذفها.`)
+      setConfirm('')
+      qc.invalidateQueries({ queryKey: ['audit'] })
+      qc.invalidateQueries({ queryKey: ['audit-purge-preview'] })
+    },
+  })
+
+  if (!open)
+    return (
+      <div>
+        <Button small onClick={() => setOpen(true)}>حذف من السجل (المالك فقط)</Button>
+        {msg && <p className="mt-2 text-sm text-ok">{msg}</p>}
+      </div>
+    )
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">حذف سجلات من سجل العمليات</h2>
+        <Button small onClick={() => setOpen(false)}>إغلاق</Button>
+      </div>
+      <p className="mt-1 text-sm text-muted">
+        اختار الفلتر اللي عايز تمسحه. الحذف نهائي، فنزّل CSV الأول. عملية الحذف نفسها بتتسجّل في السجل باسمك ومش ممكن تتمسح.
+      </p>
+      <div className="mt-3 grid gap-3 md:grid-cols-4">
+        <Field label="من تاريخ"><input type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+        <Field label="إلى تاريخ (شامل)"><input type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        <Field label="الكيان">
+          <select className={inputCls} value={entity} onChange={(e) => setEntity(e.target.value)}>
+            <option value="">الكل</option>
+            {entities.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </Field>
+        <Field label="الإجراء">
+          <select className={inputCls} value={action} onChange={(e) => setAction(e.target.value)}>
+            <option value="">الكل</option>
+            {actions.filter((x) => x !== 'purge').map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </Field>
+      </div>
+      <p className="mt-3 text-sm">
+        {!hasFilter ? 'اختار فلتر واحد على الأقل.' : preview.isLoading ? 'جارٍ العدّ…' : `هيتحذف: ${preview.data ?? 0} سجل`}
+      </p>
+      {hasFilter && (preview.data ?? 0) > 0 && (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div className="w-48">
+            <Field label="اكتب DELETE للتأكيد"><input dir="ltr" className={inputCls} value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
+          </div>
+          <Button variant="danger" disabled={confirm !== 'DELETE' || purge.isPending} onClick={() => purge.mutate()}>
+            {purge.isPending ? 'جارٍ الحذف…' : 'حذف نهائي'}
+          </Button>
+        </div>
+      )}
+      <ErrorText error={purge.error} />
+      {msg && <p className="mt-2 text-sm text-ok">{msg}</p>}
+    </Card>
+  )
+}
+
 export default function AuditLog() {
+  const { hasRole } = useAuth()
+  const isOwner = hasRole('owner')
   const [search, setSearch] = useState('')
   const [dir, setDir] = useState<'desc' | 'asc'>('desc')
 
@@ -62,6 +159,12 @@ export default function AuditLog() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">سجل العمليات</h1>
+      {isOwner && (
+        <PurgePanel
+          entities={[...new Set((q.data ?? []).map((r) => r.entity))].sort()}
+          actions={[...new Set((q.data ?? []).map((r) => r.action))].sort()}
+        />
+      )}
       <div className="flex flex-wrap gap-2">
         <input
           className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm"

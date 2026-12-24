@@ -50,6 +50,7 @@ export const NAV: { to: string; label: string; icon: string; roles: AppRole[]; g
   { to: '/employee-accounts', label: 'حسابات الموظفين', icon: 'users', roles: ['owner', 'manager', 'accountant'], group: 'الإدارة' },
   { to: '/reports', label: 'التقارير', icon: 'stock', roles: ['owner', 'manager', 'accountant'], group: 'الإدارة' },
   { to: '/campaigns', label: 'حملات واتساب', icon: 'globe', roles: ['owner', 'manager'], group: 'الإدارة' },
+  { to: '/backup', label: 'التخزين والنسخ الاحتياطي', icon: 'stock', roles: ['owner'], group: 'الإدارة' },
   { to: '/settings', label: 'الإعدادات', icon: 'shield', roles: ['owner', 'manager'], group: 'الإدارة' },
 ]
 
