@@ -4,3 +4,7 @@ project_id = "phonestore"
 
 [functions.place-order]
 verify_jwt = false
+
+# In-app help chat, AI fallback: requires the caller's login (default).
+[functions.ai-assistant]
+verify_jwt = true

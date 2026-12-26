@@ -70,6 +70,19 @@ export const IMPORT_COLUMNS: { key: string; ar: string }[] = [
   { key: 'condition', ar: 'الحالة' }, { key: 'price', ar: 'سعر البيع' }, { key: 'wholesale_price', ar: 'سعر الجملة' },
   { key: 'cost', ar: 'التكلفة' }, { key: 'reorder_level', ar: 'حد إعادة الطلب' }, { key: 'warranty_months', ar: 'الضمان (شهور)' },
 ]
+/** Import error codes from the database, in Arabic. */
+export const ERROR_AR: Record<string, string> = {
+  'sku and name required': 'الاسم و SKU مطلوبان',
+  'text too long': 'نص أطول من المسموح',
+  'duplicate sku in file': 'SKU مكرر داخل الملف',
+  'invalid condition': 'الحالة غير صحيحة (جديد / مستعمل / مجدد)',
+  'invalid price': 'سعر البيع غير صحيح',
+  'invalid wholesale price': 'سعر الجملة غير صحيح',
+  'invalid cost': 'التكلفة غير صحيحة',
+  'invalid number': 'رقم غير صحيح (حد الطلب أو الضمان)',
+  'barcode used by another item': 'الباركود مستخدم لصنف آخر',
+  'sku belongs to another product': 'هذا الـ SKU تابع لمنتج باسم مختلف',
+}
 const CONDITION_FROM_AR: Record<string, string> = { 'جديد': 'new', 'مستعمل': 'used', 'مجدد': 'refurbished' }
 
 export function rowsFromCsv(text: string): Record<string, string>[] {

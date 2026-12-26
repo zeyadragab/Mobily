@@ -39,6 +39,8 @@ jobs:
           node-version: 22
       # catches broken SQL files (e.g. "end $;") before they reach a database
       - run: node scripts/check-migrations.mjs
+      # the AI fallback's knowledge is generated from the app's help text, menu and roles
+      - run: node scripts/build-ai-knowledge.mjs --check
 
   secrets:
     runs-on: ubuntu-latest

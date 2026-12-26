@@ -10,6 +10,7 @@ import { useRouteFx } from '../lib/fx'
 import TopBar, { AlertBanner } from './TopBar'
 import IdleLock from './IdleLock'
 import PageHelp from './PageHelp'
+import Assistant from './Assistant'
 import { hiddenByModules, useStoreSettings } from '../lib/store'
 
 function SectionNav({ sections, activeId, homeActive, onPick }: { sections: VisibleSection[]; activeId?: string; homeActive: boolean; onPick: () => void }) {
@@ -90,6 +91,7 @@ export default function Shell() {
   return (
     <div className="min-h-screen lg:flex">
       <IdleLock />
+      <Assistant />
       <a href="#main" className="fixed start-4 top-[-60px] z-[100] rounded-xl bg-[var(--glass-thick)] px-4 py-2 text-fg focus:top-4">
         تخطي إلى المحتوى
       </a>

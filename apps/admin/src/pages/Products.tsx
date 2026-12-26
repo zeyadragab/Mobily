@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/AuthProvider'
@@ -9,6 +10,8 @@ import { Button, Card, Chip, ErrorText, Field, inputCls, Modal, PageHeader, tran
 import { State } from '../components/State'
 import CategoryManager from '../components/CategoryManager'
 import CatalogImport from '../components/CatalogImport'
+import AiImport from '../components/AiImport'
+import { describeFilter, sanitizeFilter } from '../lib/aiTasks'
 import ProductDetail from '../components/ProductDetail'
 import {
   TRACKING_AR, LABEL_SIZES, groupLabelsBySize, labelPrice, printLabelGroups, printPriceList, useCategoryFields, useUnits,
@@ -82,6 +85,11 @@ export default function Products() {
   const fieldsOf = (cid: string) => (allFields.data ?? []).filter((x) => x.category_id === cid)
   const [catMgr, setCatMgr] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [aiImporting, setAiImporting] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const [minP, setMinP] = useState('')
+  const [maxP, setMaxP] = useState('')
+  const [aiNote, setAiNote] = useState('')
   const [labelSize, setLabelSize] = useState<LabelSize>('50x28')
   const [barcodeBusy, setBarcodeBusy] = useState<number | null>(null)
 
@@ -101,7 +109,24 @@ export default function Products() {
     () => [...new Set((products.data ?? []).map((p) => (p.brand ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     [products.data],
   )
-  const filtersOn = !!(cat || brandF || statusF || stockF || condF)
+  const filtersOn = !!(cat || brandF || statusF || stockF || condF || minP || maxP)
+
+  // Arrives from the assistant: ?f=<filter json> sets the filters once, ?ai=import opens the smart import.
+  useEffect(() => {
+    if (params.get('ai') === 'import' && canEdit) { setAiImporting(true); setParams({}, { replace: true }); return }
+    const raw = params.get('f')
+    if (!raw || !cats.data || !products.data) return
+    let f
+    try { f = sanitizeFilter(JSON.parse(raw)) } catch { f = sanitizeFilter(null) }
+    const lc = (x?: string) => (x ?? '').trim().toLowerCase()
+    setCat(cats.data.find((c) => lc(c.name) === lc(f.category))?.id ?? '')
+    setBrandF(brands.find((b) => lc(b) === lc(f.brand)) ?? '')
+    setStatusF(f.status ?? ''); setStockF(f.stock ?? ''); setCondF(f.condition ?? '')
+    setMinP(f.minPrice !== undefined ? String(f.minPrice) : ''); setMaxP(f.maxPrice !== undefined ? String(f.maxPrice) : '')
+    setSearch(f.search ?? '')
+    setAiNote(describeFilter(f))
+    setParams({}, { replace: true })
+  }, [params, cats.data, products.data, brands, canEdit, setParams])
 
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase()
@@ -113,6 +138,8 @@ export default function Products() {
       if (statusF === 'draft' && !(p.is_active && !p.is_published)) return false
       if (statusF === 'inactive' && p.is_active) return false
       if (condF && !p.variants.some((v) => v.condition === condF)) return false
+      if (minP && !p.variants.some((v) => Number(v.price) >= Number(minP))) return false
+      if (maxP && !p.variants.some((v) => Number(v.price) <= Number(maxP))) return false
       const total = p.variants.reduce((n, v) => n + qty(v.id), 0)
       if (stockF === 'in' && total <= 0) return false
       if (stockF === 'out' && total > 0) return false
@@ -124,7 +151,7 @@ export default function Products() {
         p.variants.some((v) => v.sku.toLowerCase().includes(s) || (v.barcode ?? '').includes(s))
       )
     })
-  }, [products.data, stock.data, search, cat, brandF, statusF, stockF, condF])
+  }, [products.data, stock.data, search, cat, brandF, statusF, stockF, condF, minP, maxP])
 
   const addCat = useMutation({
     mutationFn: async (name: string) => {
@@ -296,11 +323,13 @@ export default function Products() {
           <>
             <Button onClick={() => setCatMgr(true)}>الأقسام والحقول</Button>
             {hasRole('owner', 'manager') && <Button onClick={() => setImporting(true)}>استيراد CSV</Button>}
+            {hasRole('owner', 'manager') && <Button onClick={() => setAiImporting(true)}>استيراد ذكي (Excel)</Button>}
             <Button variant="primary" onClick={() => open()}>+ منتج جديد</Button>
           </>
         )}
       />
 
+      {aiNote && <p role="status" className="mb-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-sm">✦ فلتر المساعد: {aiNote}</p>}
       <div className="mb-4 flex flex-wrap gap-2">
         <input
           className={`${inputCls} min-w-0 flex-1 sm:max-w-sm`}
@@ -333,7 +362,9 @@ export default function Products() {
           <option value="">جديد ومستعمل</option>
           {Object.entries(CONDITION_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        {filtersOn && <Button onClick={() => { setCat(''); setBrandF(''); setStatusF(''); setStockF(''); setCondF('') }}>مسح الفلاتر</Button>}
+        <input className={`${inputCls} !w-28`} inputMode="decimal" dir="ltr" placeholder="سعر من" aria-label="أقل سعر" value={minP} onChange={(e) => setMinP(e.target.value.replace(/[^0-9.]/g, ''))} />
+        <input className={`${inputCls} !w-28`} inputMode="decimal" dir="ltr" placeholder="سعر حتى" aria-label="أعلى سعر" value={maxP} onChange={(e) => setMaxP(e.target.value.replace(/[^0-9.]/g, ''))} />
+        {filtersOn && <Button onClick={() => { setCat(''); setBrandF(''); setStatusF(''); setStockF(''); setCondF(''); setMinP(''); setMaxP(''); setAiNote('') }}>مسح الفلاتر</Button>}
         <Button onClick={exportCsv}>تصدير CSV</Button>
         <Button onClick={() => printPriceList(rows.flatMap((p) => p.variants.filter((v) => v.is_active).map((v) => ({ name: p.name, detail: [v.color, v.storage].filter(Boolean).join(' / '), sku: v.sku, price: formatEGP(toMinor(v.price)) }))))}>قائمة الأسعار</Button>
         <span className="flex items-center gap-1">
@@ -562,6 +593,7 @@ export default function Products() {
       />
       <CategoryManager open={catMgr} onClose={() => setCatMgr(false)} />
       <CatalogImport open={importing} onClose={() => setImporting(false)} />
+      {aiImporting && <AiImport open onClose={() => setAiImporting(false)} />}
     </div>
   )
 }

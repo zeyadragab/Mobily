@@ -1,24 +1,12 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
-import { IMPORT_COLUMNS, rowsFromCsv } from '../lib/catalog'
+import { ERROR_AR, IMPORT_COLUMNS, rowsFromCsv } from '../lib/catalog'
 import { downloadCsv } from '../lib/repairs'
 import { Button, ErrorText, Modal } from './ui'
 
 type Result = { applied: boolean; rows: number; created?: number; updated?: number; errors: { row: number; error: string }[] }
 
-const ERROR_AR: Record<string, string> = {
-  'sku and name required': 'الاسم و SKU مطلوبان',
-  'text too long': 'نص أطول من المسموح',
-  'duplicate sku in file': 'SKU مكرر داخل الملف',
-  'invalid condition': 'الحالة غير صحيحة (جديد / مستعمل / مجدد)',
-  'invalid price': 'سعر البيع غير صحيح',
-  'invalid wholesale price': 'سعر الجملة غير صحيح',
-  'invalid cost': 'التكلفة غير صحيحة',
-  'invalid number': 'رقم غير صحيح (حد الطلب أو الضمان)',
-  'barcode used by another item': 'الباركود مستخدم لصنف آخر',
-  'sku belongs to another product': 'هذا الـ SKU تابع لمنتج باسم مختلف',
-}
 
 /** CSV import with a check first: nothing is written until the file has no errors and the user confirms. */
 export default function CatalogImport({ open, onClose }: { open: boolean; onClose: () => void }) {
