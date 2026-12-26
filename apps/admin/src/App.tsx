@@ -11,6 +11,7 @@ import { usePointerFx } from './lib/fx'
 import { useNumberPreview } from './lib/numberPreview'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const SectionHub = lazy(() => import('./pages/SectionHub'))
 const Products = lazy(() => import('./pages/Products'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const SupplierAccounts = lazy(() => import('./pages/SupplierAccounts'))
@@ -125,6 +126,7 @@ function AppRoutes() {
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
+          <Route path="s/:id" element={<SectionHub />} />
           {NAV.filter((n) => PAGES[n.to]).map((n) => (
             <Route
               key={n.to}

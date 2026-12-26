@@ -1,67 +1,29 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { NAV, ROLE_LABEL } from '../lib/roles'
+import { sectionIdFor } from '../lib/sections'
+import { useVisibleSections, type VisibleSection } from '../lib/useSections'
 import { Icon } from './ui'
 import { useTheme } from '../lib/theme'
 import { useRouteFx } from '../lib/fx'
 import TopBar, { AlertBanner } from './TopBar'
 import IdleLock from './IdleLock'
+import PageHelp from './PageHelp'
 import { hiddenByModules, useStoreSettings } from '../lib/store'
 
-type Item = (typeof NAV)[number]
-
-/** Moves the highlight lens under the item marked aria-current="page", with a spring. */
-function useLens(track: RefObject<HTMLElement | null>, lens: RefObject<HTMLElement | null>, key: string) {
-  useLayoutEffect(() => {
-    const place = () => {
-      const t = track.current
-      const l = lens.current
-      if (!t || !l) return
-      const a = t.querySelector<HTMLElement>('[aria-current="page"]')
-      if (!a || a.offsetWidth === 0) {
-        l.style.opacity = '0'
-        return
-      }
-      const rtl = document.documentElement.dir === 'rtl'
-      const x = rtl ? a.offsetLeft + a.offsetWidth - t.clientWidth : a.offsetLeft
-      l.style.width = `${a.offsetWidth}px`
-      l.style.height = `${a.offsetHeight}px`
-      l.style.transform = `translate(${x}px, ${a.offsetTop}px)`
-      l.style.opacity = '1'
-    }
-    place()
-    window.addEventListener('resize', place)
-    void document.fonts?.ready.then(place)
-    return () => window.removeEventListener('resize', place)
-  }, [track, lens, key])
-}
-
-function NavList({ items, groups, routeKey, onPick }: { items: Item[]; groups: string[]; routeKey: string; onPick: () => void }) {
-  const track = useRef<HTMLElement>(null)
-  const lens = useRef<HTMLSpanElement>(null)
-  useLens(track, lens, routeKey)
+function SectionNav({ sections, activeId, homeActive, onPick }: { sections: VisibleSection[]; activeId?: string; homeActive: boolean; onPick: () => void }) {
   return (
-    <nav ref={track} aria-label="التنقل الرئيسي" className="relative flex-1 space-y-4 overflow-y-auto px-3 py-3">
-      <span ref={lens} className="lens" aria-hidden="true" />
-      {groups.map((g) => (
-        <div key={g}>
-          <p className="mb-1 px-3.5 text-[11px] font-semibold text-muted">{g}</p>
-          {items
-            .filter((i) => i.group === g)
-            .map((n) => n.soon ? (
-              <div key={n.to} aria-disabled="true" title="هذه الصفحة تحت التنفيذ" className="flex cursor-not-allowed items-center gap-3 rounded-full px-3.5 py-2 text-sm text-muted/70">
-                <Icon name={n.icon} className="ico h-[18px] w-[18px] opacity-50" />
-                <span className="flex-1">{n.label}</span>
-                <span className="rounded-full bg-fg/[0.08] px-2 py-0.5 text-[10px]">{n.soon}</span>
-              </div>
-            ) : (
-              <NavLink key={n.to} to={n.to} end={n.to === '/'} onClick={onPick} className="nav-item">
-                <Icon name={n.icon} className="ico h-[18px] w-[18px] transition" />
-                {n.label}
-              </NavLink>
-            ))}
-        </div>
+    <nav aria-label="التنقل الرئيسي" className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3">
+      <NavLink to="/" end onClick={onPick} aria-current={homeActive ? 'page' : undefined} className="sec-pill sec-pill--home">
+        <Icon name="home" className="h-[18px] w-[18px]" />
+        الرئيسية
+      </NavLink>
+      {sections.map((s) => (
+        <Link key={s.id} to={`/s/${s.id}`} onClick={onPick} aria-current={s.id === activeId ? 'page' : undefined}
+          className="sec-pill" style={{ ['--sc' as string]: s.color }}>
+          {s.label}
+        </Link>
       ))}
     </nav>
   )
@@ -84,7 +46,10 @@ export default function Shell() {
   const hiddenModules = hiddenByModules(store.data)
   const setupMissing = !!store.data && hasRole('owner', 'manager') && !(store.data.store_name.trim() && store.data.phone.trim() && store.data.address.trim())
   const items = NAV.filter((n) => hasRole(...n.roles) && canPage(n.to) && !hiddenModules.has(n.to))
-  const groups = [...new Set(items.map((i) => i.group))]
+  const sections = useVisibleSections()
+  const activeId = pathname === '/' ? undefined : sectionIdFor(pathname, sections)
+  const activeSection = sections.find((x) => x.id === activeId)
+  const onHub = pathname.startsWith('/s/')
   const current = items.find((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)))
 
   const brand = (
@@ -131,12 +96,12 @@ export default function Shell() {
 
       <aside className="glass sticky top-3.5 m-3.5 hidden h-[calc(100dvh-28px)] w-64 shrink-0 animate-[reveal_900ms_var(--ease-io)_both] flex-col self-start rounded-[32px] lg:flex">
         {brand}
-        <NavList items={items} groups={groups} routeKey={pathname} onPick={() => setOpen(false)} />
+        <SectionNav sections={sections} activeId={activeId} homeActive={pathname === '/'} onPick={() => setOpen(false)} />
         {user}
       </aside>
 
       <header className="glass sticky top-2 z-20 mx-2 mt-2 flex items-center justify-between rounded-full py-2 ps-5 pe-2 lg:hidden">
-        <span className="font-bold">{current?.label ?? 'إدارة المتجر'}</span>
+        <span className="font-bold">{current?.label ?? activeSection?.label ?? 'إدارة المتجر'}</span>
         <button
           aria-label="القائمة"
           aria-expanded={open}
@@ -154,7 +119,7 @@ export default function Shell() {
             onClick={(e) => e.stopPropagation()}
           >
             {brand}
-            <NavList items={items} groups={groups} routeKey={`m${pathname}`} onPick={() => setOpen(false)} />
+            <SectionNav sections={sections} activeId={activeId} homeActive={pathname === '/'} onPick={() => setOpen(false)} />
             {user}
           </aside>
         </div>
@@ -169,6 +134,16 @@ export default function Shell() {
               className="mb-4 block rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn">
               بيانات المتجر ناقصة (الاسم أو التليفون أو العنوان). الفواتير والإيصالات هتطبع من غيرها. <span className="underline">أكملها من الإعدادات ‹</span>
             </Link>
+          )}
+          {!onHub && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              {activeSection && pathname !== '/' ? (
+                <Link to={`/s/${activeSection.id}`} className="btn-glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm active:scale-[0.97]">
+                  <span aria-hidden="true">›</span> {activeSection.label}
+                </Link>
+              ) : <span />}
+              <PageHelp pathname={pathname} />
+            </div>
           )}
           <div key={pathname} className="mx-auto max-w-6xl">
             <Outlet />
