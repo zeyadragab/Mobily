@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthProvider'
 import { State } from '../components/State'
 import { Button, Card, ErrorText, Field, inputCls, PageHeader } from '../components/ui'
+import AiSettings from '../components/AiSettings'
 import { PrinterSetup } from '../components/PrinterSetup'
 import { printDocument, setPrintStore } from '../lib/print'
 import { FOOTERS, LABELS, MODULES, PAPERS, useStoreSettings, type FooterKey, type ModuleKey, type StoreSettings } from '../lib/store'
 import { supabase } from '../lib/supabase'
 
-const TABS = { store: 'بيانات المتجر', print: 'الطباعة', modules: 'الأقسام', limits: 'الحدود والموافقات' } as const
+const TABS = { store: 'بيانات المتجر', print: 'الطباعة', modules: 'الأقسام', limits: 'الحدود والموافقات', ai: 'المساعد الذكي' } as const
 type Tab = keyof typeof TABS
 
 const LIMITS: { key: string; label: string; hint: string; unit: string }[] = [
@@ -53,17 +54,19 @@ export default function Settings() {
   return (
     <div>
       <PageHeader title="الإعدادات" subtitle="بيانات المتجر على الفواتير، مقاسات الطباعة، الأقسام الظاهرة، وحدود الموافقات."
-        actions={tab !== 'limits' && <>
+        actions={tab !== 'limits' && tab !== 'ai' && <>
           {saved && <span role="status" className="self-center text-sm text-ok">تم الحفظ</span>}
           <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'جارٍ الحفظ…' : 'حفظ'}</Button>
         </>} />
       <div role="tablist" aria-label="أقسام الإعدادات" className="mb-4 flex flex-wrap gap-2">
-        {(Object.keys(TABS) as Tab[]).map((t) => (
+        {(Object.keys(TABS) as Tab[]).filter((t) => t !== 'ai' || owner).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={`rounded-full border px-4 py-1.5 text-sm transition ${tab === t ? 'border-accent bg-accent font-semibold text-accent-fg' : 'border-line bg-surface hover:bg-bg'}`}>{TABS[t]}</button>
         ))}
       </div>
       <ErrorText error={save.error} />
+
+      {tab === 'ai' && owner && <AiSettings />}
 
       {tab === 'store' && (
         <Card className="grid gap-3 p-5 sm:grid-cols-2">

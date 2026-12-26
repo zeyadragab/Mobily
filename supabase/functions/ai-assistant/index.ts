@@ -81,6 +81,27 @@ Deno.serve(async (req) => {
   if (!roles.length) return reply({ error: "لا توجد صلاحيات لحسابك." }, 403);
   const denied = ((pp.data ?? []) as { page: string; allowed: boolean }[]).filter((x) => !x.allowed).map((x) => x.page);
 
+  // The owner decides which roles may use the AI at all (Settings → المساعد الذكي) and how many answers
+  // each person gets per 24h. Offline answers never reach this function, so they stay free.
+  const { data: cfg } = await admin.from("ai_config").select("ai_roles").eq("id", true).maybeSingle();
+  const aiRoles: string[] = cfg?.ai_roles ?? ["owner", "manager"];
+  if (!roles.includes("owner") && !roles.some((x) => aiRoles.includes(x))) {
+    return reply({ error: "الذكاء الاصطناعي مش متاح لدورك. المساعد لسه بيجاوب من شرح النظام." }, 403);
+  }
+  const { data: q } = await admin.rpc("ai_consume", { p_user: me.user.id });
+  const slot = Array.isArray(q) ? q[0] : q;
+  if (!slot) return reply({ error: "تعذّر التحقق من الحد اليومي. جرّب كمان شوية." }, 503);
+  if (!slot.ok) {
+    const hrs = Math.max(1, Math.ceil((new Date(slot.reset_at).getTime() - Date.now()) / 3_600_000));
+    return reply({
+      error: `وصلت للحد اليومي (${slot.n_limit} رد بالذكاء الاصطناعي). بيتجدد بعد حوالي ${hrs} ساعة. لحد وقتها المساعد بيجاوب من شرح النظام.`,
+      limit: true, resets_at: slot.reset_at,
+    }, 429);
+  }
+  // Anything but a good answer (Gemini down, bad input, not allowed): give the slot back.
+  const refund = () => admin.rpc("ai_refund", { p_user: me.user.id });
+
+  const handle = async (): Promise<Response> => {
   // Owner tasks: suggestions only (column mapping, list filter). Nothing is written here.
   if (task) {
     const canTask = roles.includes("owner") || roles.includes("manager");
@@ -122,4 +143,8 @@ Deno.serve(async (req) => {
     console.error("ai-assistant failed:", e instanceof Error ? e.message : "unknown");
     return reply({ error: "المساعد الذكي مش متاح دلوقتي. جرّب كمان شوية." }, 502);
   }
+  };
+  const res = await handle();
+  if (res.status !== 200) await refund();
+  return res;
 });

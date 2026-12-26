@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
-import { aiMakeFilter, askAssistant, type AssistantAction, type ChatMsg } from '../lib/assistant'
+import { useQueryClient } from '@tanstack/react-query'
+import { aiMakeFilter, askAssistant, LimitError, useAiAccess, type AssistantAction, type ChatMsg } from '../lib/assistant'
 import { FIELD_INFO, FIELD_KEYS, describeFilter, filterIsEmpty, headerKey, parseFilterLocal, sanitizeFilter } from '../lib/aiTasks'
 import { supabase } from '../lib/supabase'
 import { answerLocal } from '../lib/localAssistant'
@@ -30,6 +31,10 @@ export default function Assistant() {
   const { roles, hasRole, canPage } = useAuth()
   const store = useStoreSettings()
   const navigate = useNavigate()
+  const access = useAiAccess()
+  const qc = useQueryClient()
+  const aiOn = access.data?.ai !== false
+  const left = access.data?.ai && access.data.limit != null ? Math.max(0, access.data.limit - (access.data.used ?? 0)) : null
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [turns, busy, open])
@@ -55,8 +60,9 @@ export default function Assistant() {
     const brands = [...new Set((b.data ?? []).map((x: { brand: string | null }) => (x.brand ?? '').trim()).filter(Boolean))]
     let f = parseFilterLocal(q, { categories, brands })
     let ai = false
-    if (filterIsEmpty(f) && PRODUCT_WORD.test(t)) {
+    if (aiOn && filterIsEmpty(f) && PRODUCT_WORD.test(t)) {
       try { f = sanitizeFilter(await aiMakeFilter(q, categories, brands)); ai = true } catch { /* offline answer below */ }
+      void qc.invalidateQueries({ queryKey: ['ai-access'] })
     }
     if (filterIsEmpty(f)) return null
     return { role: 'assistant', ai, text: `جهّزت الفلتر: ${describeFilter(f)}`, actions: [{ path: `/products?f=${encodeURIComponent(JSON.stringify(f))}`, label: 'اعرض النتيجة في المنتجات' }] }
@@ -82,19 +88,25 @@ export default function Assistant() {
       setTurns([...asked, { role: 'assistant', text: local.text, actions: local.actions }])
       return
     }
+    if (!aiOn) { setTurns([...asked, { role: 'assistant', text: local.text }]); return }
     setTurns(asked)
     setBusy(true)
     try {
       const history = asked.map(({ role, text }) => ({ role, text }))
       const r = await askAssistant(history, pathname)
       setTurns([...asked, { role: 'assistant', text: r.reply, actions: r.actions, ai: true }])
-    } catch {
+    } catch (e) {
       // The AI is a bonus: if it is off or busy, the offline answer (a polite refusal with examples) still stands.
-      setTurns([...asked, { role: 'assistant', text: local.text }])
+      // Hitting the daily limit is different: say so, because the person should know why it stopped.
+      setTurns([...asked, { role: 'assistant', text: e instanceof LimitError ? e.message : local.text }])
     } finally {
+      void qc.invalidateQueries({ queryKey: ['ai-access'] })
       setBusy(false)
     }
   }
+
+  // The owner can hide the assistant for whole roles (Settings → المساعد الذكي).
+  if (access.data && !access.data.assistant) return null
 
   return (
     <>
@@ -156,7 +168,9 @@ export default function Assistant() {
             <button type="submit" disabled={busy || !text.trim()}
               className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-fg disabled:opacity-50 active:scale-95">إرسال</button>
           </form>
-          <p className="px-4 pb-2 text-center text-[11px] text-muted">المساعد بيجاوب عن النظام بس.</p>
+          <p className="px-4 pb-2 text-center text-[11px] text-muted">
+            المساعد بيجاوب عن النظام بس.{left != null && ` باقي لك ${left} رد بالذكاء الاصطناعي النهاردة.`}
+          </p>
         </section>
       )}
     </>
